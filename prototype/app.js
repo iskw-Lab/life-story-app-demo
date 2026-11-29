@@ -1,4 +1,4 @@
-/* TOMONI ケース会議ダッシュボード + V1 全体概要版（試作）
+/* PHRe-AI ケース会議ダッシュボード + V1 全体概要版（試作）
  * Requirements: docs/requirements.md F-0, F-3.1, F-3.4, F-3.7
  * Data: window.SEED (scripts/build_seed.py). Browser-local state only.
  */
@@ -1241,7 +1241,7 @@
       </div>`;
     bindPanelEvents(kind, params);
     if (params.at) { const el = document.getElementById(params.at); if (el) { if (el.tagName === "DETAILS") el.open = true; el.querySelector("details")?.setAttribute("open", ""); el.scrollIntoView({ block: "start" }); (el.matches("[tabindex]") ? el : el.querySelector("summary, button, input, a") || el).focus?.({ preventScroll: true }); } }
-    document.title = `P001 ${d.name} — TOMONI（試作）`;
+    document.title = `P001 ${d.name} — PHRe-AI（試作）`;
   }
 
   function bindPanelEvents(kind, params = {}) {
@@ -2042,7 +2042,7 @@
       document.body.dataset.view = r.view;
       r.render(params, keepDrawer);
       currentView = r.view;
-      document.title = `${r.title} — TOMONI（試作）`;
+      document.title = `${r.title} — PHRe-AI（試作）`;
       return;
     }
     if (path !== `#/p/${PID}/v2`) { window.removeEventListener("scroll", window.__v2scroll || (() => {})); v2Jumps = 0; }
@@ -2056,7 +2056,7 @@
     } else if (path.startsWith(`#/p/${PID}/d/`)) { renderDetail(path.split("/").pop(), params); currentView = "detail"; return; }
     else if (path === `#/p/${PID}`) { renderDashboard(); currentView = "dash"; }
     else { renderHome(); currentView = "home"; }
-    document.title = `${TITLES[currentView]} — TOMONI（試作）`;
+    document.title = `${TITLES[currentView]} — PHRe-AI（試作）`;
   }
   window.addEventListener("hashchange", () => {
     closeDrawer();
