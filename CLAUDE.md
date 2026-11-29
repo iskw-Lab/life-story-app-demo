@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Git remote: `git@github.com:iskw-Lab/life-story-app-demo.git`. Work on a branch and open a PR; do not push to `main` directly. Merging to `main` deploys `prototype/` to GitHub Pages (`.github/workflows/pages.yml`, https://www.iskwlab.jp/life-story-app-demo/). `doc/` (the source planning documents) is git-ignored and exists only locally.
 
+The system is named **PHRe-AI** (formerly TOMONI). "TOMONI study" remains the name of the research project, so keep it in the data file name and in research-plan references. The internal identifiers `window.TOMONI` and the `localStorage` key `tomoni_proto_v1` are also left unchanged, so data saved in the browser is kept.
+
 The repository holds planning material, a data snapshot, the requirements, and a static prototype:
 
 - `doc/…5カ年研究計画書（Ver.3）.docx`: the 5-year research plan for the **TOMONI study** (2026–2030). It is a joint project of 神奈川県立福祉機構, 東京大学先端研 and 静岡大学情報学部. The main research field is the 当事者参加型ケースカンファレンス held at 中井やまゆり園.
