@@ -1,0 +1,383 @@
+{
+  "description": "問い生成の流れ（ステート）と，各ステートが出す判断のノードの定義．各ステートを1つのエージェントで処理する．下流のノードは上流のノードの ID を derived_from に持ち，問いから原文の記録までたどれる．",
+  "source": "logic_k_graph（支援計画を立てる思考の流れ：1 主訴・困りごと／望む暮らし → 2 アセスメント → 3 現状と意向のギャップ → 4 阻害要因の抽出 → 5 将来の見通し（仮説） → 6 課題の整理 → 7 課題の優先度の判定 → 8 本人／家族との合意形成 → 9 フェーズの判定 → 10 長期目標 → 11 短期目標．3 から 1 へ戻る矢印がある）．1〜7 をステートにし，8〜11 は支援者が問いを受け取ったあとに行う段階として範囲外にした．",
+  "state_order": [
+    "S0",
+    "S0m",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "S9",
+    "S10",
+    "S11"
+  ],
+  "states": [
+    {
+      "id": "S0",
+      "label": "読み込み",
+      "logic_step": null,
+      "agent": false,
+      "input": [
+        "ライフヒストリーの文書"
+      ],
+      "output": "record（lhkg.json）",
+      "review": null
+    },
+    {
+      "id": "S0m",
+      "label": "マスク",
+      "logic_step": null,
+      "agent": false,
+      "input": [
+        "record",
+        "事例の名簿"
+      ],
+      "output": "マスク後の record",
+      "review": "0",
+      "note": "手元だけで行う（masking.json）．ここより前の文は外部に送らない．"
+    },
+    {
+      "id": "S1",
+      "label": "ライフヒストリー知識グラフ",
+      "logic_step": null,
+      "agent": true,
+      "input": [
+        "record（時期ごとに分けて渡す）"
+      ],
+      "output": "lhkg.json の nodes・edges",
+      "review": "1"
+    },
+    {
+      "id": "S2",
+      "label": "パーソナル情報",
+      "logic_step": 2,
+      "agent": true,
+      "input": [
+        "LH-KG",
+        "personal.json"
+      ],
+      "output": "時期ごとのパーソナル情報",
+      "review": "2"
+    },
+    {
+      "id": "S3",
+      "label": "アセスメント（4シート）",
+      "logic_step": 2,
+      "agent": true,
+      "input": [
+        "LH-KG",
+        "S2",
+        "sheets.json"
+      ],
+      "output": "時期ごとの4シート",
+      "review": "2",
+      "note": "過去の時期には「現在の本人」の節を使わない．特性確認シートの支援のアイデアは書かない．"
+    },
+    {
+      "id": "S4",
+      "label": "本人の意思",
+      "logic_step": 1,
+      "agent": true,
+      "input": [
+        "LH-KG（expression・event・interpretation が中心）",
+        "見直しのときだけ S5"
+      ],
+      "output": "will",
+      "review": "3",
+      "note": "アセスメントは使わず，ライフヒストリーから直接推定する．S5 の結果を受けて1回だけ見直す（logic_k_graph の 3 → 1）．"
+    },
+    {
+      "id": "S5",
+      "label": "現状と意向のギャップ",
+      "logic_step": 3,
+      "agent": true,
+      "input": [
+        "will",
+        "S2・S3（現在と過去の時期）"
+      ],
+      "output": "gap",
+      "review": "3"
+    },
+    {
+      "id": "S6",
+      "label": "阻害要因",
+      "logic_step": 4,
+      "agent": true,
+      "input": [
+        "gap",
+        "S2・S3（環境確認・特性確認を中心）"
+      ],
+      "output": "obstacle",
+      "review": null
+    },
+    {
+      "id": "S7",
+      "label": "将来の見通し",
+      "logic_step": 5,
+      "agent": true,
+      "input": [
+        "S3 の時期ごとの経過",
+        "LH-KG の event（先例）",
+        "will"
+      ],
+      "output": "prospect",
+      "review": null
+    },
+    {
+      "id": "S8",
+      "label": "課題の整理と優先度",
+      "logic_step": "6, 7",
+      "agent": true,
+      "input": [
+        "gap",
+        "obstacle",
+        "prospect",
+        "will"
+      ],
+      "output": "issue",
+      "review": null
+    },
+    {
+      "id": "S9",
+      "label": "問い1",
+      "logic_step": 1,
+      "agent": true,
+      "input": [
+        "will"
+      ],
+      "output": "questions.json の q1_always",
+      "review": "4"
+    },
+    {
+      "id": "S10",
+      "label": "問い2",
+      "logic_step": "3, 4",
+      "agent": true,
+      "input": [
+        "gap",
+        "obstacle",
+        "will",
+        "S9"
+      ],
+      "output": "questions.json の q2_awareness",
+      "review": "4"
+    },
+    {
+      "id": "S11",
+      "label": "問い3",
+      "logic_step": "5, 6",
+      "agent": true,
+      "input": [
+        "prospect",
+        "issue",
+        "will",
+        "S9"
+      ],
+      "output": "questions.json の q3_future",
+      "review": "4"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "0",
+      "target": "マスクの結果",
+      "check": "名簿に無い名称の残り，置換語の当て方",
+      "default_stop": true
+    },
+    {
+      "id": "1",
+      "target": "LH-KG",
+      "check": "出来事のまとめ方，抜け，関係者の役割，本人の言葉の取り違え，記録に書かれていない因果",
+      "default_stop": true
+    },
+    {
+      "id": "2",
+      "target": "パーソナル情報・アセスメント",
+      "check": "値の誤り，記録なしにされた項目に根拠となる記録が他にないか（あれば記録を追加して直す）",
+      "default_stop": false
+    },
+    {
+      "id": "3",
+      "target": "本人の意思・ギャップ",
+      "check": "意思と一時的な選好の分け方，別の読み方の妥当性．本人・家族の見方は，面談記録などを added の record として追加して取り込む（logic_k_graph の 8 合意形成の一部）",
+      "default_stop": true
+    },
+    {
+      "id": "4",
+      "target": "問い",
+      "check": "問いの意味，支援方法や答えを含んでいないか，根拠のたどり方",
+      "default_stop": false
+    }
+  ],
+  "judgment_nodes": [
+    {
+      "id": "will",
+      "id_prefix": "will-",
+      "state": "S4",
+      "label": "本人の意思",
+      "fields": {
+        "statement": "推定した本人の意思",
+        "kind": "will（時期をまたいで表れる意思）/ preference（一時的な選好）",
+        "periods": [
+          "表れている時期．will は2つ以上の時期"
+        ],
+        "counter_readings": [
+          "別の読み方（例：こだわりは変化への抵抗／安心の確保）"
+        ]
+      },
+      "derived_from": "LH-KG の expression・event・interpretation"
+    },
+    {
+      "id": "gap",
+      "id_prefix": "gap-",
+      "state": "S5",
+      "label": "現状と意向のギャップ",
+      "fields": {
+        "will": "will の id",
+        "past_period": "比べた過去の時期",
+        "past": "過去の状態",
+        "current": "現在の状態",
+        "description": "意思に照らして読み取れること"
+      },
+      "derived_from": "will と，比べた2つの時期のアセスメントの記載（両方）",
+      "note": "差分が無くても，意思と現在の支援が合っていないものは gap にする．"
+    },
+    {
+      "id": "obstacle",
+      "id_prefix": "obs-",
+      "state": "S6",
+      "label": "阻害要因",
+      "fields": {
+        "gap": "gap の id",
+        "kind": "environment（環境）/ practice（支援の実践）/ physical（身体の不調）/ interpretation（解釈のずれ）/ opportunity（機会の欠如）",
+        "viewpoint": "誰の見方に偏っているか",
+        "description": "1〜2文"
+      },
+      "derived_from": "gap とアセスメントの記載",
+      "note": "physical・interpretation は綾屋(2026)のウェルビーイング阻害要因（身体の不調／解釈的不正義／スティグマ）に対応する．"
+    },
+    {
+      "id": "prospect",
+      "id_prefix": "pro-",
+      "state": "S7",
+      "label": "将来の見通し",
+      "fields": {
+        "precedent": {
+          "kind": "effect（支援の効果）/ overlooked（見逃されて生活が困難になったこと）",
+          "period": "起きた時期",
+          "description": "何が起きたか"
+        },
+        "if": "現在のどの状況がこのまま進むとするか",
+        "then": [
+          "起こりうること（断定しない）"
+        ],
+        "direction": "toward（意思に近づく）/ away（遠ざかる）/ unclear",
+        "will": "will の id"
+      },
+      "derived_from": "前後の時期をまたぐアセスメントの記載と LH-KG の event，will"
+    },
+    {
+      "id": "issue",
+      "id_prefix": "iss-",
+      "state": "S8",
+      "label": "課題",
+      "fields": {
+        "description": "1〜2文",
+        "urgency": "high / middle / low（身体・安全・生活の場を失うおそれ）",
+        "will_relevance": "結び付く will の id と理由",
+        "priority": "1 からの順位"
+      },
+      "derived_from": "gap・obstacle・prospect",
+      "note": "支援方法は書かない．問い3の並び順に使う．"
+    }
+  ],
+  "derived_from_rules": [
+    "どの判断のノードも derived_from を1件以上持つ．",
+    "derived_from は上流のステートの出力だけを指す（state_order で前にあるもの）．",
+    "アセスメントの記載は assessment:<period>/<path>（sheets.json の periods.item_ref），LH-KG は ノード id，判断のノードは id で指す．"
+  ],
+  "agent": {
+    "model": "Claude（比較評価で最も良かったモデル．評価時は claude-opus-5-5）",
+    "one_state_one_agent": "1エージェントは自分のステートの出力だけを書き，他のステートの出力は読むだけ．",
+    "tools": [
+      {
+        "name": "get_node",
+        "description": "LH-KG・アセスメント・判断のノードを id で読む"
+      },
+      {
+        "name": "search_records",
+        "description": "マスク後の record を全文検索する（時期で絞れる）"
+      },
+      {
+        "name": "submit",
+        "description": "ステートの出力を出す．引数のスキーマはステートの出力スキーマ．受け取った側で検査し，形式の誤りは問題の一覧を返して直させる（最大2回）"
+      }
+    ],
+    "trace": "呼び出しごとに，プロンプト・道具の呼び出し・応答・トークン数・時刻を記録する（マスク後の文だけ）．"
+  },
+  "editing": {
+    "operations": [
+      "ノードの追加",
+      "ノードの修正",
+      "ノードの削除",
+      "ノードの統合・分割",
+      "エッジの追加・削除・種類の変更",
+      "根拠（mentioned_in・derived_from）の付け替え",
+      "判断の採否（採用しない理由を書く）"
+    ],
+    "patch": {
+      "op": "操作",
+      "target": "対象の id",
+      "before": "変更前",
+      "after": "変更後",
+      "evidence": [
+        "根拠の record の id（1件以上必須．既存の記録，または修正とともに追加した added の記録）"
+      ],
+      "reason": "理由（必須）",
+      "editor": "編集者",
+      "at": "日時"
+    },
+    "current_state": "エージェントの出力に，そのステートのパッチを順に当てたもの．エージェントの出力そのものは書き換えない．",
+    "stale": "あるステートが直されたら，derived_from でそれを参照している下流のステートすべてに「古い」印を付ける．再実行は人が指示する．",
+    "reapply": "再実行したステートには，そのステートへの人のパッチを当て直す．対象が無くなって当て直せないパッチは一覧にして人に見せる．再実行するエージェントには，上流の修正内容（reason を含む）を入力に添える．",
+    "evidence_required": "支援者の知識（記録に無いこと）は使わない．修正は必ず根拠の記録とともに入力する．記録に無いことを反映するときは，まず根拠となる記録（出どころ・日付つき）を added の record として追加し（マスクを通す），その id を evidence に入れる．削除・不採用のときも，確かめた記録の id を evidence に入れ，記録にそう書かれていない理由を reason に書く．根拠の無いパッチは受け付けない．"
+  },
+  "checks": [
+    {
+      "id": "format",
+      "content": "出力スキーマ，項目の欠け，問いの数，related_q1 の実在",
+      "on_fail": "エージェントに直させる（最大2回）"
+    },
+    {
+      "id": "reference",
+      "content": "derived_from・mentioned_in の id が実在し，上流だけを指しているか",
+      "on_fail": "エージェントに直させる（最大2回）"
+    },
+    {
+      "id": "chain",
+      "content": "問いから record まで切れずにたどれるか．支援者の知識は使わないので，record に届かない連鎖は誤りとする",
+      "on_fail": "エージェントの出力なら直させる（最大2回）．人のパッチなら取り込まない"
+    },
+    {
+      "id": "coverage",
+      "content": "パーソナル情報の葉・4シートの項目のうち記録に基づく値を持つ割合，record のうち LH-KG から参照されている割合．added の記録は kind で分けて数えられるようにする",
+      "on_fail": "警告として記録"
+    },
+    {
+      "id": "no_answer",
+      "content": "問いの文に支援方法の提案が入っていないか（別の呼び出しで判定）",
+      "on_fail": "警告として記録し，確認点 4 で人が見る"
+    },
+    {
+      "id": "masking",
+      "content": "外部に送る文に名簿の語・規則で見つかる候補が残っていないか",
+      "on_fail": "送信を止める"
+    }
+  ],
+  "review_policy": "既定で止まるのは ⓪・①・③．②・④ は止めずに最後まで流し，あとから見て直せる（直したら下流に「古い」印が付く）．"
+}

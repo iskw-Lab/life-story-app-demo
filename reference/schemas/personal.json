@@ -1,0 +1,487 @@
+{
+  "description": "アセスメントのパーソナル情報の構造．人 → パーソナル情報／ADL／医療関係 の HasA の木．葉ごとに時期ごとの回答（sheets.json の answer_schema）を持つ．アセスメントの記載は assessment:<period>/personal.<葉の id> で指す．",
+  "source": "personal_k_graph（人を中心にパーソナル情報・ADL・医療関係を HasA でつないだ知識グラフ）を，知的障害・自閉症のある人に合わせて変更したもの．",
+  "changes_from_source": [
+    "医療関係の「認知症 → 症状 → 中核症状／周辺症状」を「障害特性 → 診断／状態像」に置き換えた．状態像の中身は sheets.json の特性確認シート（9下位領域）と行動チェックシート（30項目）で書くので，ここは参照だけ持つ．",
+    "パーソナル情報に「制度・サービス」を追加した（旧 基本情報シートの手帳・受給者証・サービス・収入）．",
+    "家族構成・関係に「本人との関わり方」，好みに「物・感触」，コミュニケーションに「言葉以外の表出」，身体状況に「感覚の過敏・鈍麻」，医学的状況に「発作」を追加した．",
+    "氏名・住所・電話・緊急連絡先は持たない（masking.json により最初にマスクするため）．生年月日は年だけを持つ．"
+  ],
+  "relation": "HasA",
+  "answer": "葉の回答は sheets.json の answer_schema（status / value / derived_from / note）．根拠が無い葉は推測で埋めず status を 記録なし にする．",
+  "tree": [
+    {
+      "id": "personal",
+      "label": "パーソナル情報",
+      "children": [
+        {
+          "id": "personal.basic",
+          "label": "基本情報",
+          "children": [
+            {
+              "id": "personal.basic.sex",
+              "label": "性別"
+            },
+            {
+              "id": "personal.basic.birth_year",
+              "label": "生年（月日はマスク）"
+            },
+            {
+              "id": "personal.basic.height",
+              "label": "身長"
+            },
+            {
+              "id": "personal.basic.weight",
+              "label": "体重"
+            }
+          ]
+        },
+        {
+          "id": "personal.family",
+          "label": "家族構成・関係",
+          "children": [
+            {
+              "id": "personal.family.parents",
+              "label": "父母"
+            },
+            {
+              "id": "personal.family.siblings",
+              "label": "きょうだい"
+            },
+            {
+              "id": "personal.family.grandparents",
+              "label": "祖父母"
+            },
+            {
+              "id": "personal.family.others",
+              "label": "その他の親族（配偶者・子供を含む）"
+            },
+            {
+              "id": "personal.family.involvement",
+              "label": "本人との関わり方",
+              "added": true
+            }
+          ]
+        },
+        {
+          "id": "personal.area",
+          "label": "生活地域",
+          "children": [
+            {
+              "id": "personal.area.birthplace",
+              "label": "出身地"
+            },
+            {
+              "id": "personal.area.residence",
+              "label": "現住所（生活の場の種類）"
+            },
+            {
+              "id": "personal.area.memorable",
+              "label": "思い出の地"
+            },
+            {
+              "id": "personal.area.attending",
+              "label": "通い先"
+            },
+            {
+              "id": "personal.area.hospital",
+              "label": "病院"
+            },
+            {
+              "id": "personal.area.facility",
+              "label": "施設"
+            },
+            {
+              "id": "personal.area.workplace",
+              "label": "職場"
+            }
+          ]
+        },
+        {
+          "id": "personal.personality",
+          "label": "性格"
+        },
+        {
+          "id": "personal.preference",
+          "label": "嗜好",
+          "children": [
+            {
+              "id": "personal.preference.likes",
+              "label": "好み",
+              "children": [
+                {
+                  "id": "personal.preference.likes.food",
+                  "label": "食べ物"
+                },
+                {
+                  "id": "personal.preference.likes.music",
+                  "label": "音楽"
+                },
+                {
+                  "id": "personal.preference.likes.program",
+                  "label": "番組"
+                },
+                {
+                  "id": "personal.preference.likes.animal",
+                  "label": "動物"
+                },
+                {
+                  "id": "personal.preference.likes.object",
+                  "label": "物・感触",
+                  "added": true
+                }
+              ]
+            },
+            {
+              "id": "personal.preference.hobby",
+              "label": "趣味"
+            },
+            {
+              "id": "personal.preference.skill",
+              "label": "特技",
+              "children": [
+                {
+                  "id": "personal.preference.skill.good_at",
+                  "label": "得意なこと"
+                },
+                {
+                  "id": "personal.preference.skill.not_good_at",
+                  "label": "苦手なこと"
+                }
+              ]
+            },
+            {
+              "id": "personal.preference.faith",
+              "label": "信仰"
+            }
+          ]
+        },
+        {
+          "id": "personal.habit",
+          "label": "習慣",
+          "children": [
+            {
+              "id": "personal.habit.sleep",
+              "label": "睡眠・起床の習慣"
+            },
+            {
+              "id": "personal.habit.meal",
+              "label": "食事の習慣"
+            },
+            {
+              "id": "personal.habit.drink_smoke",
+              "label": "飲酒・喫煙の習慣"
+            }
+          ]
+        },
+        {
+          "id": "personal.welfare",
+          "label": "制度・サービス",
+          "added": true,
+          "children": [
+            {
+              "id": "personal.welfare.certificate",
+              "label": "手帳（種類・等級．番号はマスク）"
+            },
+            {
+              "id": "personal.welfare.support_level",
+              "label": "障害支援区分"
+            },
+            {
+              "id": "personal.welfare.services",
+              "label": "利用中のサービス"
+            },
+            {
+              "id": "personal.welfare.long_term_care",
+              "label": "介護保険"
+            },
+            {
+              "id": "personal.welfare.income",
+              "label": "収入"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "adl",
+      "label": "ADL",
+      "children": [
+        {
+          "id": "adl.badl",
+          "label": "BADL",
+          "children": [
+            {
+              "id": "adl.badl.eating",
+              "label": "食事",
+              "children": [
+                {
+                  "id": "adl.badl.eating.eat",
+                  "label": "食べる"
+                },
+                {
+                  "id": "adl.badl.eating.drink",
+                  "label": "飲む"
+                },
+                {
+                  "id": "adl.badl.eating.oral",
+                  "label": "口腔"
+                }
+              ]
+            },
+            {
+              "id": "adl.badl.toileting",
+              "label": "排泄",
+              "children": [
+                {
+                  "id": "adl.badl.toileting.urge_urine",
+                  "label": "尿意を感じる"
+                },
+                {
+                  "id": "adl.badl.toileting.urge_bowel",
+                  "label": "便意を感じる"
+                },
+                {
+                  "id": "adl.badl.toileting.form",
+                  "label": "形式"
+                }
+              ]
+            },
+            {
+              "id": "adl.badl.mobility",
+              "label": "移動",
+              "children": [
+                {
+                  "id": "adl.badl.mobility.sitting",
+                  "label": "座位保持"
+                },
+                {
+                  "id": "adl.badl.mobility.standing",
+                  "label": "立位保持"
+                },
+                {
+                  "id": "adl.badl.mobility.walking",
+                  "label": "歩行"
+                },
+                {
+                  "id": "adl.badl.mobility.stairs",
+                  "label": "階段"
+                },
+                {
+                  "id": "adl.badl.mobility.transfer",
+                  "label": "移乗"
+                }
+              ]
+            },
+            {
+              "id": "adl.badl.dressing",
+              "label": "更衣",
+              "children": [
+                {
+                  "id": "adl.badl.dressing.prepare",
+                  "label": "服の準備"
+                },
+                {
+                  "id": "adl.badl.dressing.sleeve",
+                  "label": "袖通し"
+                }
+              ]
+            },
+            {
+              "id": "adl.badl.bathing",
+              "label": "入浴"
+            },
+            {
+              "id": "adl.badl.grooming",
+              "label": "整容",
+              "children": [
+                {
+                  "id": "adl.badl.grooming.face",
+                  "label": "洗面"
+                },
+                {
+                  "id": "adl.badl.grooming.teeth",
+                  "label": "歯磨き"
+                },
+                {
+                  "id": "adl.badl.grooming.hair",
+                  "label": "整髪"
+                },
+                {
+                  "id": "adl.badl.grooming.nails",
+                  "label": "爪切り"
+                },
+                {
+                  "id": "adl.badl.grooming.shaving",
+                  "label": "髭剃り"
+                }
+              ]
+            },
+            {
+              "id": "adl.badl.communication",
+              "label": "コミュニケーション",
+              "children": [
+                {
+                  "id": "adl.badl.communication.understanding",
+                  "label": "言語理解"
+                },
+                {
+                  "id": "adl.badl.communication.speech",
+                  "label": "発話"
+                },
+                {
+                  "id": "adl.badl.communication.nonverbal",
+                  "label": "言葉以外の表出",
+                  "added": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "adl.iadl",
+          "label": "IADL",
+          "children": [
+            {
+              "id": "adl.iadl.housework",
+              "label": "家事",
+              "children": [
+                {
+                  "id": "adl.iadl.housework.cooking",
+                  "label": "料理（調理・皿洗い）"
+                },
+                {
+                  "id": "adl.iadl.housework.cleaning",
+                  "label": "掃除（掃く・拭く）"
+                },
+                {
+                  "id": "adl.iadl.housework.laundry",
+                  "label": "洗濯"
+                }
+              ]
+            },
+            {
+              "id": "adl.iadl.shopping",
+              "label": "買い物"
+            },
+            {
+              "id": "adl.iadl.phone",
+              "label": "電話"
+            },
+            {
+              "id": "adl.iadl.medication",
+              "label": "服薬管理"
+            },
+            {
+              "id": "adl.iadl.going_out",
+              "label": "移動・外出（公共交通機関の利用）"
+            },
+            {
+              "id": "adl.iadl.money",
+              "label": "金銭管理"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "medical",
+      "label": "医療関係",
+      "children": [
+        {
+          "id": "medical.present_illness",
+          "label": "現病歴"
+        },
+        {
+          "id": "medical.past_history",
+          "label": "既往歴"
+        },
+        {
+          "id": "medical.body",
+          "label": "身体状況",
+          "children": [
+            {
+              "id": "medical.body.vision",
+              "label": "視覚"
+            },
+            {
+              "id": "medical.body.hearing",
+              "label": "聴覚"
+            },
+            {
+              "id": "medical.body.paralysis",
+              "label": "麻痺"
+            },
+            {
+              "id": "medical.body.sensory",
+              "label": "感覚の過敏・鈍麻",
+              "added": true
+            }
+          ]
+        },
+        {
+          "id": "medical.medication",
+          "label": "内服薬（名称・量）"
+        },
+        {
+          "id": "medical.status",
+          "label": "医学的状況",
+          "children": [
+            {
+              "id": "medical.status.vital",
+              "label": "バイタルサイン"
+            },
+            {
+              "id": "medical.status.drip",
+              "label": "点滴"
+            },
+            {
+              "id": "medical.status.insulin",
+              "label": "インシュリン"
+            },
+            {
+              "id": "medical.status.oxygen_suction",
+              "label": "酸素・吸引"
+            },
+            {
+              "id": "medical.status.seizure",
+              "label": "発作",
+              "added": true
+            }
+          ]
+        },
+        {
+          "id": "medical.disability",
+          "label": "障害特性",
+          "changed_from": "認知症",
+          "children": [
+            {
+              "id": "medical.disability.diagnosis",
+              "label": "診断（診断名・障害の程度）"
+            },
+            {
+              "id": "medical.disability.state",
+              "label": "状態像",
+              "changed_from": "症状",
+              "children": [
+                {
+                  "id": "medical.disability.state.traits",
+                  "label": "中核となる特性",
+                  "changed_from": "中核症状",
+                  "refers_to": "sheets.json trait_check（9下位領域）"
+                },
+                {
+                  "id": "medical.disability.state.behaviors",
+                  "label": "行動として表れるもの",
+                  "changed_from": "周辺症状",
+                  "refers_to": "sheets.json behavior_check（30項目）"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "per_period": "すべての葉を時期ごとに持つ（性格・信仰など変わりにくいものも時期ごとに書く．変わらないこと自体が比べる材料になるため）．"
+}

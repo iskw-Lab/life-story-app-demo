@@ -15,6 +15,7 @@ The repository holds planning material, a data snapshot, the requirements, and a
 - `data/TOMONI_study_CaseConferenceSupportSystemDB20261101.xlsx`: a static backend extracted from an earlier single-file HTML prototype (`ライフヒストリー_5名模擬ケース会議_入力済み可視化システム.html`, which is not in this repo). Editing the Excel does not sync back to that HTML.
 
 - `docs/requirements.md`: the requirements definition (MVP-focused) derived from the above. Treat it as the source of truth for scope, functional IDs (FR-x.y), design principles (P-1…P-9), and open issues (U-x). The top screen is a case-conference dashboard (F-0: home list → per-person dashboard that aggregates questions, reflections, practice results, and life story, with drill-down to raw records). The life-story UI is three linked views: V1 overview (3 layers 病気/生活/社会制度 with relation curves), V2 vertical-scroll detail, and V3 本人向け絵巻物.
+- `reference/`: the question-generation spec (`spec.md`) and its canonical definitions (`schemas/*.json`: logic, masking, lhkg, personal, sheets, questions). Questions are built from the whole life history through states S0–S11: S0m masks names locally, S1 builds a life-history knowledge graph (LH-KG), S2–S3 make per-period assessments, S4–S8 make judgment nodes (will/gap/obstacle/prospect/issue), and S9–S11 write the questions. Every node carries `derived_from` / `mentioned_in` back to a record. Human edits are patches that must cite a record ID. Requirements F-4 and 6.5 integrate it. The JSON files are canonical: change definitions there and do not copy them into `spec.md` or `docs/requirements.md`.
 
 The doc/data files are binary Office files. To inspect them, use `openpyxl` for the xlsx, or unzip the docx/pptx and read their XML.
 
@@ -36,15 +37,17 @@ There are five features:
 5. 支援の傾向: shows differences between periods and between staff members.
 
 The system generates three kinds of question:
-1. 常に考える必要のある問い: questions that must always be considered, such as a gap between the person's hopes and actual practice.
-2. 気づきを与える問い: questions that offer another viewpoint when the discussion leans toward one perspective.
-3. 将来の可能性を考える問い: What-if questions about the future if current support continues.
+1. 常に考える必要のある問い: what must always be considered, based on the person's will (not a passing preference). It is built from S4 `will`.
+2. 気づきを与える問い: another viewpoint on a gap between current hopes and practice, or on a bias toward one perspective. It is built from S5 `gap` and S6 `obstacle`.
+3. 将来の可能性を考える問い: What-if questions about the future if current support continues. It is built from S7 `prospect` and S8 `issue`.
+
+The AI may estimate the person's will (S4), but only as a candidate. Alternative readings must always be kept, a person adopts or rejects it at review point ③, and an unadopted will never appears on 本人向け screens.
 
 Outputs must not steer toward a single "correct" interpretation, because diversity of interpretation is a core requirement.
 
 The system is used in two settings: case conferences (all three question types) and daily practice (types 1 and 2).
 
-Several things are still undecided: cloud (AWS) vs. on-prem at 秦野, permission to collect and transfer raw records to the Hamamatsu analysis environment, who may see full raw records vs. excerpts vs. IDs only, and the participant and recording conditions.
+Decided (requirements v0.11): after masking (S0m) and review point ⓪, text may be sent to the Claude API, even for real data. Unmasked text and the mask table stay local. Several things are still undecided: cloud (AWS) vs. on-prem at 秦野, permission to collect and transfer raw records to the Hamamatsu analysis environment, who may see full raw records vs. excerpts vs. IDs only, and the participant and recording conditions.
 
 ## Data model (xlsx)
 
