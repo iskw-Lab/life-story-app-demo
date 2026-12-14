@@ -1,0 +1,201 @@
+{
+  "description": "ライフヒストリー知識グラフ（LH-KG）の定義．record（原文の記録）は読み込み時に機械的に作り，それ以外のノードとエッジはステート S1 のエージェントが記録から取り出し，人が確認・修正する（確認点 ①）．文はすべてマスク後のもの（masking.json）．",
+  "rules": [
+    "記録に書かれていることだけをノードにする．推測で因果（causes）を張らない．",
+    "record 以外のノードは mentioned_in を1本以上持つ（例外なし）．人が修正で足したノードも，根拠の record（既存の記録か，修正とともに追加した記録）につなぐ．",
+    "同じ出来事を指す記録は1つの event にまとめ，mentioned_in で全部の記録につなぐ．",
+    "記録者によって解釈が違うときは，どちらかに決めず interpretation を別々に作る．",
+    "本人の言葉・表出は言い換えず expression.quote に残す．",
+    "支援者の知識（記録に無いこと）はノードにしない．記録に無いことを反映するときは，根拠となる記録を added の record として追加してからつなぐ．"
+  ],
+  "record_ref": {
+    "description": "record の ref の形式．ライフヒストリーの構成（現在の本人・生活の主な経過・家族情報・関係者の情報の節，年次記録，日々の記録）に対応する．人が修正とともに追加した記録は added で指す．",
+    "formats": {
+      "section": "section:<節名>（例 section:家族情報）",
+      "year": "year:<YYYY>/<項目名>（例 year:2025/身体拘束と行動制限）",
+      "daily": "daily:<NN-NN>（日々の記録の ID）",
+      "added": "added:<NNN>（人が修正とともに追加した記録．例 added:003）"
+    }
+  },
+  "common_fields": {
+    "id": "種類ごとの接頭辞＋連番（下の id_prefix）",
+    "source": "system（読み込み時に作った）/ agent（S1 が作った）/ human（人が修正で足した．根拠の record は必須）",
+    "editor": "source が human のときの編集者"
+  },
+  "node_types": [
+    {
+      "id": "record",
+      "id_prefix": "rec:",
+      "label": "記録",
+      "definition": "原文の記録1件．変更しない．読み込み時の記録（section / year / daily）と，人が修正とともに追加した記録（added）がある．",
+      "fields": {
+        "ref": "record_ref の形式",
+        "text": "マスク後の本文",
+        "period": "時期の id",
+        "date": "記録の日付（あれば）",
+        "recorder": "記録者（マスク後の置換語）",
+        "kind": "section / year / daily / added",
+        "added_by": "kind が added のときだけ：追加した人，日時，出どころ（記録の種類と日付．例 支援記録 2026-11-02／面談記録／医療機関の診断書）"
+      },
+      "note": "added の record も本文はマスクを通す．追加した記録は他のノード・判断から参照でき，以降は読み込み時の記録と同じに扱う（根拠の判定・網羅の計算では kind で分けて数えられるようにする）．"
+    },
+    {
+      "id": "event",
+      "id_prefix": "ev-",
+      "label": "出来事",
+      "definition": "本人の経過の中で起きたこと．",
+      "fields": {
+        "label": "名前（20字以内）",
+        "kind": "event_kinds の id",
+        "date": "年または年月日",
+        "period": "時期の id",
+        "description": "記録に書かれている内容（1〜2文）"
+      }
+    },
+    {
+      "id": "person",
+      "id_prefix": "pe-",
+      "label": "人",
+      "definition": "本人に関わる人（家族・職員・医師など）．名前はマスク後の置換語．",
+      "fields": {
+        "label": "置換語（例 ［母］［職員A］）",
+        "role": "役割",
+        "relation": "本人から見た続柄・関係",
+        "periods": [
+          "関わった時期"
+        ]
+      }
+    },
+    {
+      "id": "place",
+      "id_prefix": "pl-",
+      "label": "場所",
+      "definition": "生活の場・通い先・病院・思い出の地など．",
+      "fields": {
+        "label": "置換語（例 ［施設A］）",
+        "kind": "自宅 / 学校 / 施設 / 病院 / 職場 / 思い出の地 / その他",
+        "periods": [
+          "関わった時期"
+        ]
+      }
+    },
+    {
+      "id": "expression",
+      "id_prefix": "ex-",
+      "label": "本人の表出",
+      "definition": "本人の言葉・身振り・行動による表出．",
+      "fields": {
+        "label": "名前",
+        "form": "言葉 / 身振り / 行動",
+        "quote": "記録の原文どおりの言葉・描写"
+      }
+    },
+    {
+      "id": "interpretation",
+      "id_prefix": "in-",
+      "label": "解釈",
+      "definition": "記録者・職員・家族による解釈や見解．同じ出来事への複数の見方を残す．",
+      "fields": {
+        "label": "名前",
+        "holder": "解釈した人（person の id）",
+        "stance": "解釈の中身（1文）"
+      }
+    }
+  ],
+  "event_kinds": [
+    {
+      "id": "transition",
+      "label": "生活の場の移行"
+    },
+    {
+      "id": "relationship",
+      "label": "家族・関係者との関わり"
+    },
+    {
+      "id": "restriction",
+      "label": "身体拘束・行動制限"
+    },
+    {
+      "id": "loss",
+      "label": "喪失・別れ"
+    },
+    {
+      "id": "medical",
+      "label": "受診・入院・服薬の変更"
+    },
+    {
+      "id": "behavior",
+      "label": "課題とされた行動の場面"
+    },
+    {
+      "id": "achievement",
+      "label": "できた・楽しめた場面"
+    },
+    {
+      "id": "other",
+      "label": "その他"
+    }
+  ],
+  "edge_types": [
+    {
+      "id": "mentioned_in",
+      "source": "record 以外のすべて",
+      "target": "record",
+      "definition": "そのノードの根拠になる記録"
+    },
+    {
+      "id": "involves",
+      "source": "event",
+      "target": "person / place",
+      "definition": "出来事に関わった人・場所"
+    },
+    {
+      "id": "precedes",
+      "source": "event",
+      "target": "event",
+      "definition": "同じ流れの中での時間の前後"
+    },
+    {
+      "id": "causes",
+      "source": "event",
+      "target": "event / expression",
+      "definition": "記録に因果が書かれているもの"
+    },
+    {
+      "id": "expresses",
+      "source": "expression",
+      "target": "event",
+      "definition": "その出来事の中での本人の表出"
+    },
+    {
+      "id": "interprets",
+      "source": "interpretation",
+      "target": "event / expression",
+      "definition": "誰かの解釈"
+    },
+    {
+      "id": "related_to",
+      "source": "person",
+      "target": "person",
+      "definition": "家族関係など（note に関係を書く）"
+    }
+  ],
+  "output_format": {
+    "nodes": [
+      {
+        "id": "",
+        "type": "node_types の id",
+        "source": "",
+        "...": "type ごとの fields"
+      }
+    ],
+    "edges": [
+      {
+        "source": "ノード id",
+        "target": "ノード id",
+        "type": "edge_types の id",
+        "note": "任意"
+      }
+    ]
+  }
+}

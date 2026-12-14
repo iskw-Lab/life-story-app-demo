@@ -1,0 +1,61 @@
+{
+  "description": "3種類の問いの定義と出力形式．問いは logic.json の判断のノード（will・gap・obstacle・prospect・issue）から作り，derived_from でそれを指す．",
+  "principles": [
+    "問いは支援方法や答えを示さない（支援者が考える部分は問いを受け取った支援者に委ねる）．",
+    "根拠の無い推測で問いを作らない．",
+    "すべての問いに derived_from（上流の判断のノード）を付ける．",
+    "本人の意思を尊重する．問い2・3はどの問い1に結び付くかを related_q1 に示す．"
+  ],
+  "count": {
+    "description": "種類ごとの主の問いの数．問い1は抽象度が高いので少なくし，具体的な検討事項は副次的な問い（sub_questions）として多く立ててよい．",
+    "q1_always": 2,
+    "q2_awareness": 5,
+    "q3_future": 5
+  },
+  "output_schema": {
+    "id": "問いの ID（例 q1-1）",
+    "type": "q1_always / q2_awareness / q3_future",
+    "text": "主の問い",
+    "sub_questions": ["副次的な問い（0件以上）"],
+    "derived_from": ["土台にした判断のノードの id（種類ごとの basis_nodes）"],
+    "related_q1": "問い2・3のみ．結び付く問い1の id"
+  },
+  "export_with_quotes": "書き出すときは derived_from を record までたどり，evidence: [{ref, quote}]（ref は lhkg.json の record_ref，quote はマスク後の原文）に展開した形も出せるようにする．",
+  "types": [
+    {
+      "id": "q1_always",
+      "state": "S9",
+      "name": "常に考える必要のある問い",
+      "definition": "本人の意思（一時的な選好ではなく）に基づき，現状で常に考え続ける必要のあることを問いにする．",
+      "basis_nodes": ["will（kind が will のもの）"],
+      "constraints": [
+        "抽象度を高くする．具体的な場面や支援方法に寄せない．",
+        "will の counter_readings（別の読み方）を副次的な問いに活かしてよい．"
+      ],
+      "output_usage": "問い1は問い2・3の related_q1 の対象になる．"
+    },
+    {
+      "id": "q2_awareness",
+      "state": "S10",
+      "name": "気づきを与える問い",
+      "definition": "現在の希望や目標と支援の実践の間にギャップがある場合や，特定の視点に偏っている場合に，別の視点から問いを立てる．",
+      "basis_nodes": ["gap", "obstacle"],
+      "constraints": [
+        "比較の中心は現在とし，過去は比べる相手として使う．",
+        "obstacle の viewpoint（誰の見方に偏っているか）とは別の視点から問う．"
+      ]
+    },
+    {
+      "id": "q3_future",
+      "state": "S11",
+      "name": "将来の可能性を考えるための問い",
+      "definition": "現状の支援を続けることで，将来どう変化する可能性があるのかを What-if 分析によって問いにする．",
+      "basis_nodes": ["prospect", "issue"],
+      "constraints": [
+        "起こりうることは断定せず，可能性として書く．",
+        "意思に近づく方向と遠ざかる方向の両方を扱う．",
+        "issue の priority の順に並べる．"
+      ]
+    }
+  ]
+}

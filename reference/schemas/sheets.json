@@ -1,0 +1,502 @@
+{
+  "description": "アセスメントの4シート（行動チェック・特性確認・環境確認・強み確認）の項目と回答形式．基本情報シートは personal.json（パーソナル情報）に置き換えた．",
+  "source": {
+    "title": "強度行動障害支援者養成研修 実践演習1 アセスメントの方法（具体的なアセスメントの方法・障害特性に基づくアセスメント）",
+    "url": "https://www.fukushizaidan.jp/wp-content/uploads/2021/04/116-20210426-r2jk-haihu-ensyu-01.pdf",
+    "pages": "8-12",
+    "notes": "行動チェックシートはア〜ホの30項目を9下位領域に対応づけて使う（対応はPDF p.9の行位置から確認）．特性確認シートは9下位領域までを項目とし，細目（1)〜30)）は使わない．特性確認シートの支援のアイデア（A)〜L)）は支援者が考える部分なので含めない．"
+  },
+  "periods": {
+    "description": "アセスメントは時期ごとに作る．時期は生活の場が変わるところで区切り，それとは別に現在（直近3年）を切り出す．区切りはライフヒストリーの「生活の主な経過」から決める．現在を切り出した分，最後の生活の場の時期は現在の直前の年で終える．",
+    "fields": {
+      "id": "P1, P2, ... と current",
+      "label": "時期の名前",
+      "start_year": "開始年",
+      "end_year": "終了年",
+      "place": "生活の場"
+    },
+    "current_years": 3,
+    "item_ref": "問いの根拠などでアセスメントの記載を指すときは assessment:<period>/<path> と書く．path は人単位のシートでは item_id（パーソナル情報は personal.<葉の id>，例 assessment:current/personal.adl.badl.communication.nonverbal．4シートは例 assessment:P2/behavior_check.tsu），特性確認シート・環境確認シートでは <シートid>#<何件目>/<項目>（例 assessment:P2/trait_check#1/target_behavior，assessment:P2/trait_check#1/comm.express，assessment:P2/environment_check#2/environment_check.sound）",
+    "label_masking": "時期の label・place に施設名などが入る場合は，マスク後の置換語（例 ［施設A］）で書く（masking.json）．"
+  },
+  "answer_schema": {
+    "description": "各項目への回答の共通形式．status が 記録なし の場合を除き derived_from は1件以上必須．根拠の無い推測で埋めない．",
+    "fields": {
+      "value": "記載内容（answer_type が choice の場合は options の中から選ぶ）",
+      "status": [
+        "該当",
+        "非該当",
+        "記録なし"
+      ],
+      "derived_from": [
+        "根拠にしたライフヒストリー知識グラフのノード ID（lhkg.json）．record までたどれば原文の ref と本文が得られる"
+      ],
+      "note": "補足（任意）"
+    }
+  },
+  "domains": [
+    {
+      "id": "social.relation",
+      "domain": "社会性",
+      "label": "人や集団との関係に難しさがある"
+    },
+    {
+      "id": "social.situation",
+      "domain": "社会性",
+      "label": "状況の理解が難しい"
+    },
+    {
+      "id": "comm.understand",
+      "domain": "コミュニケーション",
+      "label": "理解が難しい"
+    },
+    {
+      "id": "comm.express",
+      "domain": "コミュニケーション",
+      "label": "発信が難しい"
+    },
+    {
+      "id": "comm.interact",
+      "domain": "コミュニケーション",
+      "label": "やりとりが難しい"
+    },
+    {
+      "id": "imagination.schedule",
+      "domain": "想像力",
+      "label": "自分で予定を立てることが難しい"
+    },
+    {
+      "id": "imagination.change",
+      "domain": "想像力",
+      "label": "変化への対応が難しい"
+    },
+    {
+      "id": "imagination.part_interest",
+      "domain": "想像力",
+      "label": "物の一部に対する強い興味"
+    },
+    {
+      "id": "sensory.sensitivity",
+      "domain": "感覚",
+      "label": "感覚が敏感または鈍感"
+    }
+  ],
+  "sheets": [
+    {
+      "id": "behavior_check",
+      "name": "行動チェックシート",
+      "page": 9,
+      "unit": "person",
+      "description": "本人の行動を観察して具体的な行動を書き込むシート．ア〜ホの各行動について該当するか（✔）と，本人の具体的な行動を記載する．各項目は9下位領域（domains）のいずれかに属する．",
+      "item_fields": [
+        "✔（該当するか）",
+        "本人の具体的な行動"
+      ],
+      "items": [
+        {
+          "id": "behavior_check.a",
+          "code": "ア",
+          "label": "視線が合わない",
+          "domain_id": "social.relation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.i",
+          "code": "イ",
+          "label": "人との関わりが一方的であることが多い",
+          "domain_id": "social.relation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.u",
+          "code": "ウ",
+          "label": "相手の気持ちに関係なく行動する",
+          "domain_id": "social.relation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.e",
+          "code": "エ",
+          "label": "周囲に合わせて行動できない",
+          "domain_id": "social.situation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.o",
+          "code": "オ",
+          "label": "周囲の状況に対して興味を示さない",
+          "domain_id": "social.situation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ka",
+          "code": "カ",
+          "label": "危険や迷惑、社会のルールに関係なく行動する",
+          "domain_id": "social.situation",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ki",
+          "code": "キ",
+          "label": "言葉で指示をしても行動できない",
+          "domain_id": "comm.understand",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ku",
+          "code": "ク",
+          "label": "言葉で指示されたことと違うことをする",
+          "domain_id": "comm.understand",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ke",
+          "code": "ケ",
+          "label": "相手の言葉をそのまま繰り返す（エコラリア）",
+          "domain_id": "comm.understand",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ko",
+          "code": "コ",
+          "label": "行動や仕草などで自分の気持ちを現わす",
+          "domain_id": "comm.express",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.sa",
+          "code": "サ",
+          "label": "言葉で自分の気持ちを伝えることができない",
+          "domain_id": "comm.express",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.shi",
+          "code": "シ",
+          "label": "言葉はあるが自分の気持ちを的確に伝えることができない",
+          "domain_id": "comm.express",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.su",
+          "code": "ス",
+          "label": "やりとりがかみ合わない",
+          "domain_id": "comm.interact",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.se",
+          "code": "セ",
+          "label": "やりとりが続かない",
+          "domain_id": "comm.interact",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.so",
+          "code": "ソ",
+          "label": "唐突に話し始めたり、黙り込むことがある",
+          "domain_id": "comm.interact",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ta",
+          "code": "タ",
+          "label": "やることがないときにウロウロしている、じっとしている",
+          "domain_id": "imagination.schedule",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.chi",
+          "code": "チ",
+          "label": "自分から動くことができない",
+          "domain_id": "imagination.schedule",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.tsu",
+          "code": "ツ",
+          "label": "予定の変更に混乱することが多い",
+          "domain_id": "imagination.change",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.te",
+          "code": "テ",
+          "label": "自分のルールを変えると混乱することが多い",
+          "domain_id": "imagination.change",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.to",
+          "code": "ト",
+          "label": "日課が変更されると混乱することが多い",
+          "domain_id": "imagination.change",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.na",
+          "code": "ナ",
+          "label": "活動を途中でやめたり、変更することができない",
+          "domain_id": "imagination.change",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ni",
+          "code": "ニ",
+          "label": "特定の物などへのこだわりや執着がある",
+          "domain_id": "imagination.part_interest",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.nu",
+          "code": "ヌ",
+          "label": "自分の興味があるもの以外に関心を示すことができない",
+          "domain_id": "imagination.part_interest",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ne",
+          "code": "ネ",
+          "label": "細かいことが気になってやるべきことができないことがある",
+          "domain_id": "imagination.part_interest",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.no",
+          "code": "ノ",
+          "label": "耳を塞ぐ、特定の音を嫌がる、特定の音を大音量にする、などの行動がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ha",
+          "code": "ハ",
+          "label": "眩しがる、目を閉じる、蛍光灯を嫌がる、キラキラに没頭する、などの行動がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.hi",
+          "code": "ヒ",
+          "label": "特定の感触に没頭する、極端に嫌がる、または感じていないような行動がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.fu",
+          "code": "フ",
+          "label": "著しい偏食、刺激の強い味を好む、同じものばかり食べる、など行動がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.he",
+          "code": "ヘ",
+          "label": "特定の臭いを嗅ぎたがる、極端に嫌がる、臭いで入れない場所がある、などの行動がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        },
+        {
+          "id": "behavior_check.ho",
+          "code": "ホ",
+          "label": "クルクル回る、ロッキングが多い、高い場所が好き、不器用等、身体の動かし方に特徴がある",
+          "domain_id": "sensory.sensitivity",
+          "answer_type": "check"
+        }
+      ]
+    },
+    {
+      "id": "trait_check",
+      "name": "特性確認シート",
+      "page": 10,
+      "unit": "target_behavior",
+      "description": "本人の行動について，その背景となる特性を確認するシート．課題となっている行動ごとに1件作り，9下位領域ごとに背景となる特性を記載する．",
+      "header": {
+        "id": "trait_check.target_behavior",
+        "label": "課題となっている行動（本人が困っている行動）",
+        "answer_type": "text"
+      },
+      "items_from_domains": true,
+      "item_fields": {
+        "label": "背景となる特性",
+        "answer_type": "text"
+      }
+    },
+    {
+      "id": "environment_check",
+      "name": "環境確認シート",
+      "page": 11,
+      "unit": "scene",
+      "description": "本人の特性と合っていない環境を確認するシート．場面ごとに1件作り，各項目の環境確認の視点に沿って具体的な環境を記載する．",
+      "header": {
+        "id": "environment_check.scene",
+        "label": "場面",
+        "answer_type": "text"
+      },
+      "items": [
+        {
+          "id": "environment_check.person",
+          "label": "人",
+          "answer_type": "text",
+          "viewpoints": [
+            "指示は何で出していますか（言葉・指さし・実物・紙に書いて等）",
+            "指示の量は適切ですか",
+            "指示のタイミングは適切ですか",
+            "支援をするときの立ち位置は適切ですか",
+            "その他"
+          ]
+        },
+        {
+          "id": "environment_check.object",
+          "label": "物",
+          "answer_type": "text",
+          "viewpoints": [
+            "見ると勘違いするような物はありますか",
+            "見えると気になるような物が見えていますか",
+            "物の量で気づいたことはありますか",
+            "その他"
+          ]
+        },
+        {
+          "id": "environment_check.place",
+          "label": "場所",
+          "answer_type": "text",
+          "viewpoints": [
+            "何をすべき場所なのか見ればわかるようになっていますか",
+            "同じ場所で複数の目的の活動をしていますか",
+            "整理整頓はできていますか",
+            "気が散りやすい環境になっていませんか",
+            "その他"
+          ]
+        },
+        {
+          "id": "environment_check.situation",
+          "label": "状況",
+          "answer_type": "text",
+          "viewpoints": [
+            "本人の体調はいつもと比べてどうですか",
+            "その活動の前に気になるできごとはありませんでしたか",
+            "その活動の内容に本人の苦手な動作や感触などが含まれていませんか",
+            "その活動の目的（どうするのか、どうなったら終わるのかなど）は理解できていますか",
+            "その他"
+          ]
+        },
+        {
+          "id": "environment_check.sound",
+          "label": "音",
+          "answer_type": "text",
+          "viewpoints": [
+            "その場所にはどんな音がしていましたか",
+            "その中に本人が苦手そうなものはありますか"
+          ]
+        },
+        {
+          "id": "environment_check.temperature",
+          "label": "気温",
+          "answer_type": "text",
+          "viewpoints": [
+            "その場所の気温は何度くらいでしたか（あるいは暑かった・寒かった等）",
+            "その気温は本人にとって快適なものですか"
+          ]
+        },
+        {
+          "id": "environment_check.humidity",
+          "label": "湿度",
+          "answer_type": "text",
+          "viewpoints": [
+            "その場所の湿度は何％くらいでしたか（あるいは蒸していた・乾燥していた等）",
+            "その湿度は本人にとって快適なものですか"
+          ]
+        },
+        {
+          "id": "environment_check.smell",
+          "label": "臭い",
+          "answer_type": "text",
+          "viewpoints": [
+            "その場所にはどんな臭いがしていましたか",
+            "その中に本人が苦手そうなものはありますか"
+          ]
+        },
+        {
+          "id": "environment_check.other",
+          "label": "その他",
+          "answer_type": "text",
+          "viewpoints": [
+            "その他本人が不安定になる要因になるかもしれないもの"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strength_check",
+      "name": "強み（ストレングス）確認シート",
+      "page": 12,
+      "unit": "person",
+      "description": "本人の得意なこと，できることなどを確認するシート．各項目に本人の強みと，活かせそうな場面や状況を記載する．",
+      "item_fields": [
+        "本人の強み（ストレングス）",
+        "活かせそうな場面や状況"
+      ],
+      "items": [
+        {
+          "id": "strength_check.can_do",
+          "label": "わかること・できること",
+          "answer_type": "text",
+          "example": "なくなったら終わり、ペットボトルのふたを開ける、ハサミを使うのが上手など"
+        },
+        {
+          "id": "strength_check.likes",
+          "label": "好きなこと（遊び方、過ごし方、キャラクターなど）やりたがること",
+          "answer_type": "text",
+          "example": "ハンモックで揺れる、〇〇のキャラクター、ピッタリはまる、色を合わせる"
+        },
+        {
+          "id": "strength_check.good_at",
+          "label": "得意なこと（これには助けられているなど）",
+          "answer_type": "text"
+        },
+        {
+          "id": "strength_check.reframed",
+          "label": "見方を変えれば得意かもしれないこと",
+          "answer_type": "text",
+          "example": "目的がわかれば待つことができる、変更は苦手だがいつもと同じことはできる"
+        },
+        {
+          "id": "strength_check.other",
+          "label": "その他",
+          "answer_type": "text"
+        }
+      ],
+      "note": "likes（好きなこと）・good_at（得意なこと）は personal.json の嗜好（好み・特技）と同じものを指す．personal.json を正本とし，ここでは該当する葉の ID を derived_from に入れて参照してよい．"
+    }
+  ],
+  "output_format": {
+    "description": "1つの時期のアセスメントの出力形式．answer は answer_schema の形式．",
+    "period": "時期の id",
+    "behavior_check": {
+      "<item_id>": "answer（status の 該当 が ✔，value に本人の具体的な行動）"
+    },
+    "trait_check": [
+      {
+        "target_behavior": "answer（課題となっている行動）",
+        "traits": {
+          "<domain_id>": "answer（背景となる特性）"
+        }
+      }
+    ],
+    "environment_check": [
+      {
+        "scene": "answer（場面）",
+        "items": {
+          "<item_id>": "answer（具体的な環境）"
+        }
+      }
+    ],
+    "strength_check": {
+      "<item_id>": "answer に situation（活かせそうな場面や状況）を加えたもの"
+    },
+    "personal": {
+      "<葉の id>": "answer（personal.json）"
+    }
+  }
+}
