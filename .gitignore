@@ -1,6 +1,9 @@
 # Source planning documents (research plan, concept deck) are kept out of the repository
 doc/
 
+# Review and revision instructions (e.g. the UI revision brief) are kept locally
+reviews/
+
 # OS / editor
 .DS_Store
 *.swp

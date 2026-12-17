@@ -37,11 +37,13 @@
     { id: "C1006", icon: "🎁", word: "おみやげ", text: "おとうさんに、パンの ふくろを わたした。" },
   ];
   const PLACE_EASY = { "家庭": "いえ", "ひだまり学園": "ひだまりがくえん", "あさひ生活園": "あさひ せいかつえん", "こもれび園": "こもれびえん" };
-  const REACTIONS = [
-    { v: "すき", icon: "😊", help: "すきな ことに しるしを つけます" },
-    { v: "ちがう", icon: "✋", help: "ちがう ときに おします" },
-    { v: "わからない", icon: "❓", help: "わからない ままで だいじょうぶ" },
-  ];
+  // 本人に尋ねる問い (様式E): use only the ones needed, one at a time. "いまは こたえない" etc. are never agreement.
+  const ASKS = {
+    check: { q: "このときの こと、あってる？", opts: [["あってる", "👍"], ["ちがう", "✋"], ["わからない", "❓"], ["いまは こたえない", "🤐"]], keep: ["わからない", "いまは こたえない"] },
+    feel: { q: "このとき、どうだった？", opts: [["よかった", "😊"], ["いやだった", "😣"], ["どちらも あった", "🔀"], ["わからない", "❓"], ["いまは こたえない", "🤐"]], keep: ["わからない", "いまは こたえない"] },
+    next: { q: "つぎは、どうしたい？", opts: [["また やりたい", "🔁"], ["かえて やりたい", "🔧"], ["やりたくない", "🙅"], ["まだ きめない", "⏸️"]], keep: ["まだ きめない"] },
+  };
+  const ASK_NAME = { check: "内容の確認", feel: "経験の振り返り", next: "次の希望" };
   // word cards: add words without typing (COGA 4.5.4 / 4.7.5)
   const WORD_CARDS = [
     { w: "たのしい", icon: "😄" }, { w: "うれしい", icon: "😊" }, { w: "すき", icon: "💗" },
@@ -50,8 +52,20 @@
   const HELPERS = ["", "由紀（姉）", "西田（支援員）", "片岡（支援員）", "高橋（看護師）", "新井（工房職員）", "ピアサポーター"];
   const METHODS = ["", "ゆびさし", "ことば", "カード", "みぶり", "その他"];
   store.d.v3.voice ||= "tap"; // "tap" = read only when pressed, "auto" = read each picture and each result
+  store.d.v3.asks ||= ["check"];
+  store.d.v3.hide ||= {};
+  store.d.personChecks ||= [];
+  store.d.reviewFlags ||= {};
 
-  const v3 = { i: 0, screen: "start", panel: "", lastSet: null }; // screen: start|item|end ; panel: ""|settings|all|words|help
+  // shared items only: the seed list above, plus daily records a supporter prepared easy words for
+  const items = () => [
+    ...V3_ITEMS,
+    ...T.events().filter((e) => e.share?.easy).map((e) => ({ id: e.id, icon: "📝", word: e.share.word || "きょうの こと", text: e.share.easy, date: e.date, event: true })),
+  ];
+  T.v3Items = items;
+  const dateOf = (it) => it.date || T.sceneById[it.id].date;
+
+  const v3 = { i: 0, screen: "start", panel: "", lastSet: null, ask: 0, from: "", back: "start", confirmExit: false }; // screen: start|item|end|rest
   const rubyHtml = (str) => esc(str).replace(/\{([^|}]+)\|([^}]+)\}/g, (_, k, r) => (store.d.v3.ruby ? `<ruby>${k}<rt>${r}</rt></ruby>` : k));
   const plain = (str) => str.replace(/\{([^|}]+)\|([^}]+)\}/g, "$2");
   const placeOf = (date) => { const p = S.places.find((x) => date >= x.start && date < x.end); return p ? PLACE_EASY[p.name] || p.name : ""; };
@@ -77,19 +91,22 @@
     b.setAttribute("aria-pressed", String(speaking));
     b.querySelector(".lbl").textContent = speaking ? "とめる" : "きく";
   }
-  const itemSpeech = (it) => `${plain(it.word)}。${ageOf(T.sceneById[it.id].date)}さいの ころ。${plain(it.text)}`;
+  const shownText = (it) => { const f = store.d.reviewFlags[it.id]; const c = f && (f.corrections || []).filter((x) => x.confirm === "本人と確認した").slice(-1)[0]; return c ? c.text : it.text; };
+  const itemSpeech = (it) => `${plain(it.word)}。${ageOf(dateOf(it))}さいの ころ。${plain(shownText(it))}`;
 
   // ---- state changes (person's own operation first; help is recorded, never assumed) ----
   const helpInfo = () => ({ helper: store.d.v3.helper, method: store.d.v3.method });
-  function setReaction(id, value) {
-    const cur = store.d.personReactions[id];
+  const answerOf = (id, ask) => store.d.personChecks.filter((x) => x.item === id && x.ask === ask).slice(-1)[0]?.value || "";
+  function setAnswer(id, ask, value) {
     const now = Date.now();
     // guard against an accidental double tap undoing a choice just made (COGA 4.5)
-    if (cur && cur.value === value && v3.lastSet && v3.lastSet.id === id && v3.lastSet.v === value && now - v3.lastSet.t < 800) return `「${value}」を えらんで います`;
-    if (cur && cur.value === value) { delete store.d.personReactions[id]; store.save(); v3.lastSet = null; return `「${value}」を けしました`; }
-    store.d.personReactions[id] = { value, at: new Date().toISOString(), ...helpInfo() };
-    store.save(); v3.lastSet = { id, v: value, t: now };
-    return `「${value}」を えらびました`;
+    if (answerOf(id, ask) === value && v3.lastSet && v3.lastSet.id === id && v3.lastSet.v === value && now - v3.lastSet.t < 800) return `「${value}」を えらんで います`;
+    const clear = answerOf(id, ask) === value;
+    store.d.personChecks.push({ item: id, ask, value: clear ? "" : value, at: new Date().toISOString(), q: T.curQ?.()?.id || "", ...helpInfo() });
+    if (!clear && ask === "check" && value === "ちがう" && !store.d.reviewFlags[id]) store.d.reviewFlags[id] = { status: "見直し対象", at: new Date().toISOString(), by: "本人", ...helpInfo(), corrections: [] };
+    store.save(); v3.lastSet = clear ? null : { id, v: value, t: now };
+    if (clear) return `「${value}」を けしました`;
+    return value === "ちがう" ? "「ちがう」を えらびました。あとで いっしょに なおします" : `「${value}」を えらびました`;
   }
   function toggleImportant(id) {
     const ms = (store.d.marks[id] ||= []);
@@ -112,11 +129,18 @@
     T.crumbs().innerHTML = "";
     const set = store.d.v3;
     document.body.dataset.v3size = set.size;
-    if (params.item) { const k = V3_ITEMS.findIndex((x) => x.id === params.item); if (k >= 0) { v3.i = k; v3.screen = "item"; } }
-    const n = V3_ITEMS.length;
-    const it = V3_ITEMS[v3.i];
-    const s = T.sceneById[it.id];
+    const ITEMS = items();
+    if (params.from !== undefined) v3.from = params.from;
+    if (params.ask) set.asks = params.ask.split(",").filter((a) => ASKS[a]);
+    if (params.from !== undefined && !params.item) v3.screen = "start";
+    if (params.item) { const k = ITEMS.findIndex((x) => x.id === params.item); if (k >= 0) { v3.i = k; v3.screen = "item"; v3.ask = 0; } }
+    if (params.item || params.from !== undefined) { history.replaceState(null, "", `#/p/${PID}/v3`); } // keep the return target out of the person's address bar
+    v3.i = Math.min(v3.i, ITEMS.length - 1);
+    const n = ITEMS.length;
+    const it = ITEMS[v3.i];
     const fb = v3.feedback || "";
+    const stopped = T.researchStopped?.();
+    const asks = set.asks.length ? set.asks : ["check"];
     const pressed = (b) => `aria-pressed="${b}"`;
     const chosen = (b) => (b ? '<span class="v3-chosen">えらんだ</span>' : "");
 
@@ -127,12 +151,14 @@
         <span style="flex:1"></span>
         <button class="v3-btn" data-panel="settings" aria-expanded="${v3.panel === "settings"}"><span aria-hidden="true">⚙️</span> みかた</button>
         <button class="v3-btn" data-panel="help" aria-expanded="${v3.panel === "help"}"><span aria-hidden="true">🙋</span> てつだって</button>
+        <button class="v3-btn" id="v3rest"><span aria-hidden="true">☕</span> やすむ</button>
         <button class="v3-btn" id="v3quit"><span aria-hidden="true">🚪</span> やめる</button>
       </div>`;
     const panels = {
       help: `<div class="v3-panel" role="region" aria-label="てつだって">
           <p>こまったら、そばの ひとに 「てつだって」と いってね。${set.helper ? `<br>きょう いっしょに いる ひと：${esc(set.helper)}` : ""}</p>
-          <p>えらばなくても だいじょうぶ。「やめる」で いつでも おわれます。</p>
+          <p>えらばなくても だいじょうぶ。ゆびさし、カード、ことば、みぶりでも つたえられます。</p>
+          <p>「やすむ」で ひとやすみ。「やめる」で いつでも おわれます。</p>
           <button class="v3-btn" data-panel="">とじる</button></div>`,
       settings: `<div class="v3-panel" role="region" aria-label="みかた を かえる">
           <div class="v3-row"><span class="v3-label">もじ</span>
@@ -153,67 +179,85 @@
       body = `
         <section class="v3-card v3-center">
           <h1 class="v3-h1" tabindex="-1">わたしの あゆみ</h1>
-          <div class="v3-preview" aria-hidden="true">${V3_ITEMS.map((x) => `<span>${x.icon}</span>`).join("")}</div>
+          <div class="v3-preview" aria-hidden="true">${ITEMS.map((x) => `<span>${x.icon}</span>`).join("")}</div>
           <p>${rubyHtml("{写真|しゃしん}と ことばで、これまでの ことを みます。")}</p>
           <p>ぜんぶで ${n}こ あります。</p>
           <p>こたえたい ところだけで だいじょうぶ。<br>いつでも 「やめる」で おわれます。</p>
           <button class="v3-btn big primary" id="v3start">はじめる <span aria-hidden="true">→</span></button>
         </section>`;
+    } else if (v3.screen === "rest") {
+      body = `
+        <section class="v3-card v3-center">
+          <h1 class="v3-h1" tabindex="-1">ひとやすみ</h1>
+          <p class="v3-pic" aria-hidden="true">☕</p>
+          <p>やすんで いいよ。<br>つづける ときに おしてね。</p>
+          <button class="v3-btn big primary" id="v3back">つづける</button>
+        </section>`;
     } else if (v3.screen === "end") {
-      const nR = Object.keys(store.d.personReactions).filter((k) => V3_ITEMS.some((x) => x.id === k)).length;
       body = `
         <section class="v3-card v3-center">
           <h1 class="v3-h1" tabindex="-1">おわりました</h1>
           <p>また いつでも みられます。</p>
-          <p>${nR ? `えらんだ ことは のこって います。` : "なにも えらばなくても だいじょうぶです。"}</p>
           <div class="v3-nav center">
             <button class="v3-btn big primary" id="v3resume">つづきから みる</button>
             <button class="v3-btn big" id="v3restart">はじめから みる</button>
           </div>
-        </section>`;
+        </section>
+        <div class="v3-exit">
+          ${v3.confirmExit ? `<div class="v3-panel" role="region" aria-label="しえんしゃ に かわる">
+              <p>しえんしゃの がめんに もどります。いい？</p>
+              <div class="v3-nav center"><button class="v3-btn" id="v3exitYes">もどる</button><button class="v3-btn" id="v3exitNo">やめない</button></div></div>`
+            : `<button class="v3-btn small" id="v3exit">しえんしゃ に かわる</button>`}
+        </div>`;
     } else {
-      const r = store.d.personReactions[it.id];
       const imp = (store.d.marks[it.id] || []).some((m) => m.role === "本人");
       const words = store.d.personWords[it.id] || [];
+      const flag = store.d.reviewFlags[it.id];
+      const corrected = shownText(it) !== it.text;
       const markOf = (x) => {
-        const rr = store.d.personReactions[x.id], ii = (store.d.marks[x.id] || []).some((m) => m.role === "本人");
-        return [rr ? rr.value : "", ii ? "たいせつ" : ""].filter(Boolean).join("・");
+        const a = answerOf(x.id, "check"), ii = (store.d.marks[x.id] || []).some((m) => m.role === "本人");
+        return [a, ii ? "たいせつ" : ""].filter(Boolean).join("・");
       };
+      const ak = asks[Math.min(v3.ask, asks.length - 1)], A = ASKS[ak];
+      const cur = answerOf(it.id, ak);
+      const opts = A.opts.filter(([v]) => A.keep.includes(v) || !(set.hide[ak] || []).includes(v));
       body = `
         <div class="v3-progress">
-          <ol class="v3-dots" aria-hidden="true">${V3_ITEMS.map((_, k) => `<li class="${k < v3.i ? "done" : k === v3.i ? "now" : ""}"></li>`).join("")}</ol>
+          <ol class="v3-dots" aria-hidden="true">${ITEMS.map((_, k) => `<li class="${k < v3.i ? "done" : k === v3.i ? "now" : ""}"></li>`).join("")}</ol>
           <span>${v3.i + 1}こめ（のこり ${n - v3.i - 1}こ）</span>
-          <button class="v3-btn small" data-panel="all" aria-expanded="${v3.panel === "all"}"><span aria-hidden="true">🗂️</span> ぜんぶ みる</button>
+          <button class="v3-btn small" data-panel="all" aria-expanded="${v3.panel === "all"}"><span aria-hidden="true">🗂️</span> ほかの ばめんを えらぶ</button>
         </div>
         ${v3.panel === "all" ? `
-          <nav class="v3-panel" aria-label="ぜんぶ の しゃしん">
-            <ol class="v3-grid">${V3_ITEMS.map((x, k) => `<li><button class="v3-thumb" data-go="${k}" ${k === v3.i ? 'aria-current="step"' : ""}>
+          <nav class="v3-panel" aria-label="ぜんぶ の ばめん">
+            <ol class="v3-grid">${ITEMS.map((x, k) => `<li><button class="v3-thumb" data-go="${k}" ${k === v3.i ? 'aria-current="step"' : ""}>
               <span class="v3-thumb-icon" aria-hidden="true">${x.icon}</span><span>${rubyHtml(x.word)}</span>
-              <span class="v3-thumb-age">${ageOf(T.sceneById[x.id].date)}さい</span>
+              <span class="v3-thumb-age">${ageOf(dateOf(x))}さい</span>
               ${markOf(x) ? `<span class="v3-thumb-mark">✓ ${esc(markOf(x))}</span>` : ""}</button></li>`).join("")}</ol>
             <button class="v3-btn" data-panel="">とじる</button>
           </nav>` : ""}
         <section class="v3-card" aria-labelledby="v3h">
           <div class="v3-pic" aria-hidden="true">${it.icon}</div>
           <h1 class="v3-h1" id="v3h" tabindex="-1">${rubyHtml(it.word)}</h1>
-          <p class="v3-when">${ageOf(s.date)}さいの ころ・${esc(placeOf(s.date))}</p>
-          <p class="v3-text">${rubyHtml(it.text)}</p>
+          <p class="v3-when">${ageOf(dateOf(it))}さいの ころ・${esc(placeOf(dateOf(it)))}</p>
+          ${flag && !corrected ? `<p class="v3-flag"><span aria-hidden="true">✋</span> 「ちがう」と こたえました。いっしょに なおします。<br>いまは まえの ことばの まま です。</p>` : ""}
+          <p class="v3-text ${flag && !corrected ? "v3-old" : ""}">${rubyHtml(shownText(it))}</p>
           ${canSpeak ? `<div class="v3-center"><button class="v3-btn" id="v3speak" aria-pressed="${speaking}"><span aria-hidden="true">🔊</span> <span class="lbl">${speaking ? "とめる" : "きく"}</span></button></div>` : ""}
           ${words.length ? `<div class="v3-words"><h2 class="v3-h2">たした ことば</h2><ul>${words.map((w) => `<li>${esc(w.text)}</li>`).join("")}</ul></div>` : ""}
         </section>
+        ${stopped ? `<p class="v3-hint v3-center">いまは みる だけ です。</p>` : `
         <fieldset class="v3-react">
-          <legend>これは どう？</legend>
+          <legend>${esc(A.q)}</legend>
+          ${asks.length > 1 ? `<p class="v3-hint">しつもん ${Math.min(v3.ask, asks.length - 1) + 1} / ${asks.length}</p>` : ""}
           <p class="v3-hint">えらばなくても だいじょうぶ。もう いちど おすと けせます。</p>
+          ${canSpeak ? `<button class="v3-btn small" id="v3sayQ"><span aria-hidden="true">🔊</span> しつもんを きく</button>` : ""}
           <div class="v3-react-grid">
-            ${REACTIONS.map((x) => `<button class="v3-btn react" data-react="${x.v}" ${pressed(r?.value === x.v)} aria-describedby="h-${x.v}">
-              <span class="v3-ic" aria-hidden="true">${x.icon}</span><span>${x.v}</span>${chosen(r?.value === x.v)}</button>`).join("")}
-            <button class="v3-btn react" id="v3imp" ${pressed(imp)} aria-describedby="h-imp">
-              <span class="v3-ic" aria-hidden="true">⭐</span><span>たいせつ</span>${chosen(imp)}</button>
+            ${opts.map(([v, ic]) => `<button class="v3-btn react" data-ans="${esc(v)}" ${pressed(cur === v)}><span class="v3-ic" aria-hidden="true">${ic}</span><span>${esc(v)}</span>${chosen(cur === v)}</button>`).join("")}
           </div>
-          <ul class="sr-only">${REACTIONS.map((x) => `<li id="h-${x.v}">${x.help}</li>`).join("")}<li id="h-imp">たいせつな ことに ほしを つけます</li></ul>
+          ${asks.length > 1 && v3.ask < asks.length - 1 ? `<button class="v3-btn" id="v3nextAsk">つぎの しつもん <span aria-hidden="true">→</span></button>` : ""}
           <p class="v3-feedback" aria-live="polite">${fb ? `<span aria-hidden="true">✔️</span> ${esc(fb)}` : ""}</p>
         </fieldset>
         <div class="v3-addwrap">
+          <button class="v3-btn react small" id="v3imp" ${pressed(imp)}><span class="v3-ic" aria-hidden="true">⭐</span><span>たいせつ</span>${chosen(imp)}</button>
           <button class="v3-btn" data-panel="words" aria-expanded="${v3.panel === "words"}"><span aria-hidden="true">✏️</span> ことば を たす</button>
           ${v3.panel === "words" ? `
             <div class="v3-panel" role="region" aria-label="ことば を たす">
@@ -227,7 +271,7 @@
               </form>
               <button class="v3-btn" data-panel="">とじる</button>
             </div>` : ""}
-        </div>
+        </div>`}
         <div class="v3-nav">
           <button class="v3-btn big" id="v3prev" ${v3.i === 0 ? "disabled" : ""}><span aria-hidden="true">←</span> まえ</button>
           <button class="v3-btn big" id="v3skip"><span aria-hidden="true">⏭️</span> いまは みない</button>
@@ -235,33 +279,40 @@
         </div>`;
     }
 
+    // supporter notes: only on picture screens, never on the end/rest screens; no links to staff pages
+    const helper = v3.screen === "item" ? `
+        <details class="v3-helper">
+          <summary>てつだう ひと へ（支援者向け）</summary>
+          <div class="v3-helper-body">
+            <p><strong>本人が自分で操作することを基本とします。</strong>手伝うときは本人の操作を支え、代わりに選ばないでください。</p>
+            <p>表示するのは、本人と相談して見せることにした場面と、支援者が「本人と見る言葉」を用意した記録だけです。候補・AIの推定・支援者の解釈・内部メモは出しません。説明文は<strong>支援者の下書き</strong>です。本人の回答を、試行や研究記録への同意の代わりにしません。</p>
+            <div class="v3-row">
+              <label>手伝った人 <select id="v3helperSel">${HELPERS.map((h) => `<option value="${esc(h)}" ${set.helper === h ? "selected" : ""}>${h || "なし（本人が操作）"}</option>`).join("")}</select></label>
+              <label>本人が示した方法 <select id="v3methodSel">${METHODS.map((m) => `<option value="${m}" ${set.method === m ? "selected" : ""}>${m || "（未選択）"}</option>`).join("")}</select></label>
+            </div>
+            <fieldset><legend>使う問い（必要なものだけ。一つずつ出します）</legend>
+              ${Object.keys(ASKS).map((a) => `<label class="radio"><input type="checkbox" data-askset="${a}" ${asks.includes(a) ? "checked" : ""}> ${ASK_NAME[a]}：${esc(ASKS[a].q)}</label>`).join("")}</fieldset>
+            <fieldset><legend>出す選択肢（本人に合わせて減らせます。「わからない」「いまは こたえない」「まだ きめない」は常に出します）</legend>
+              ${asks.map((a) => `<p>${ASK_NAME[a]}：${ASKS[a].opts.filter(([v]) => !ASKS[a].keep.includes(v)).map(([v]) => `<label class="radio inline"><input type="checkbox" data-opt="${a}" value="${esc(v)}" ${(set.hide[a] || []).includes(v) ? "" : "checked"}> ${esc(v)}</label>`).join(" ")}</p>`).join("")}</fieldset>
+            <p class="note">デモ：架空のデータです。回答はこのブラウザ内にだけ保存されます。</p>
+          </div>
+        </details>` : "";
+
     app.innerHTML = `
       <div class="v3">
         ${topbar}
         ${v3.panel === "help" || v3.panel === "settings" ? openPanel : ""}
         ${body}
-        <details class="v3-helper">
-          <summary>てつだう ひと へ（支援者向け）</summary>
-          <div class="v3-helper-body">
-            <p><strong>この画面は、本人が自分で操作して使うことを基本とします。</strong>手伝うときは、本人の操作を支えるかたちで手伝い、代わりに選ばないでください。</p>
-            <p>本人が操作しやすくするための工夫：1画面に1場面／反応は4つだけ／「いまは みない」はその場面だけを飛ばす／言葉はカードを押すか声で入れられる／押し間違いの二度押しで取り消されない／「みかた」で文字・ふりがな・声（いつも きく）を本人が選べる／キーボードの ← → でも前後に移れる。</p>
-            <p>表示しているのは、本人と相談して掲載に同意した想定の場面だけです（試作のため想定）。身体拘束などの記録、候補、AI推定、支援者の解釈は表示しません。説明文は<strong>支援者が作成した下書き</strong>です。本人と確かめてください。本人の反応は、試行や研究記録への同意の代わりにはなりません。</p>
-            <div class="v3-row">
-              <label>手伝った人（いない場合は「なし」） <select id="v3helperSel">${HELPERS.map((h) => `<option value="${esc(h)}" ${set.helper === h ? "selected" : ""}>${h || "なし（本人が操作）"}</option>`).join("")}</select></label>
-              <label>本人が示した方法 <select id="v3methodSel">${METHODS.map((m) => `<option value="${m}" ${set.method === m ? "selected" : ""}>${m || "（未選択）"}</option>`).join("")}</select></label>
-            </div>
-            <p><button class="btn" id="v3toStaff">支援者の画面に戻る（立場を「支援者」にする）</button> <a href="#/p/${PID}/v2?focus=${it.id}">この場面を詳細版（V2）で見る</a></p>
-          </div>
-        </details>
+        ${helper}
       </div>`;
 
     // ---- events ----
     const rerender = (focus) => renderV3({}, false, focus);
     const go = (screen, i) => {
-      stopSpeech(); v3.screen = screen; v3.panel = ""; v3.feedback = ""; v3.lastSet = null;
-      if (i !== undefined) v3.i = i;
+      stopSpeech(); v3.screen = screen; v3.panel = ""; v3.feedback = ""; v3.lastSet = null; v3.confirmExit = false;
+      if (i !== undefined && i !== v3.i) { v3.i = i; v3.ask = 0; }
       rerender(screen === "item" ? "#v3h" : ".v3-h1");
-      if (screen === "item" && set.voice === "auto") say(itemSpeech(V3_ITEMS[v3.i]));
+      if (screen === "item" && set.voice === "auto") say(itemSpeech(ITEMS[v3.i]));
     };
     const feedback = (msg, focus) => { v3.feedback = msg; rerender(focus); if (set.voice === "auto") say(msg); };
     app.querySelectorAll("[data-panel]").forEach((b) => (b.onclick = () => {
@@ -270,18 +321,31 @@
       rerender(v3.panel ? `.v3-panel button, .v3-panel [data-go]` : `[data-panel="${was}"]`);
     }));
     $("#v3quit").onclick = () => go("end");
+    $("#v3rest").onclick = () => { if (v3.screen !== "rest") v3.back = v3.screen; go("rest"); };
+    $("#v3back") && ($("#v3back").onclick = () => go(v3.back || "start"));
     $("#v3start") && ($("#v3start").onclick = () => go("item", 0));
     $("#v3resume") && ($("#v3resume").onclick = () => go("item"));
     $("#v3restart") && ($("#v3restart").onclick = () => go("item", 0));
+    $("#v3exit") && ($("#v3exit").onclick = () => { v3.confirmExit = true; rerender("#v3exitNo"); });
+    $("#v3exitNo") && ($("#v3exitNo").onclick = () => { v3.confirmExit = false; rerender("#v3exit"); });
+    $("#v3exitYes") && ($("#v3exitYes").onclick = () => {
+      stopSpeech();
+      const back = v3.from && v3.from.startsWith(`#/p/${PID}`) && !v3.from.startsWith(`#/p/${PID}/v3`) ? v3.from : `#/p/${PID}`;
+      v3.screen = "start"; v3.confirmExit = false; v3.from = "";
+      if (T.role() === "本人") T.setRole("支援者");
+      location.hash = back;
+    });
     $("#v3prev") && ($("#v3prev").onclick = () => go("item", Math.max(0, v3.i - 1)));
     $("#v3next") && ($("#v3next").onclick = () => (v3.i === n - 1 ? go("end") : go("item", v3.i + 1)));
     $("#v3skip") && ($("#v3skip").onclick = () => {
-      store.d.personSkips.push({ id: it.id, at: new Date().toISOString() }); store.save();
+      if (!stopped) { store.d.personSkips.push({ id: it.id, at: new Date().toISOString() }); store.save(); }
       v3.i === n - 1 ? go("end") : go("item", v3.i + 1);
     });
     $("#v3speak") && ($("#v3speak").onclick = () => say(itemSpeech(it), { toggle: true }));
+    $("#v3sayQ") && ($("#v3sayQ").onclick = () => say(ASKS[asks[Math.min(v3.ask, asks.length - 1)]].q));
+    $("#v3nextAsk") && ($("#v3nextAsk").onclick = () => { v3.ask += 1; v3.feedback = ""; rerender(".v3-react [data-ans]"); });
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go("item", +b.dataset.go)));
-    app.querySelectorAll("[data-react]").forEach((b) => (b.onclick = () => feedback(setReaction(it.id, b.dataset.react), `[data-react="${b.dataset.react}"]`)));
+    app.querySelectorAll("[data-ans]").forEach((b) => (b.onclick = () => { if (stopped) return; const ak = asks[Math.min(v3.ask, asks.length - 1)]; feedback(setAnswer(it.id, ak, b.dataset.ans), `[data-ans="${b.dataset.ans}"]`); }));
     $("#v3imp") && ($("#v3imp").onclick = () => feedback(toggleImportant(it.id), "#v3imp"));
     app.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => { set.size = b.dataset.size; store.save(); rerender(`[data-size="${b.dataset.size}"]`); }));
     app.querySelectorAll("[data-ruby]").forEach((b) => (b.onclick = () => { set.ruby = b.dataset.ruby === "1"; store.save(); rerender(`[data-ruby="${b.dataset.ruby}"]`); }));
@@ -300,9 +364,17 @@
       if (!w) { feedback("ことばが はいって いません", "#v3word"); return; }
       feedback(addWord(it.id, w, "もじ"), "#v3word");
     });
-    $("#v3helperSel").onchange = (e) => { set.helper = e.target.value; store.save(); };
-    $("#v3methodSel").onchange = (e) => { set.method = e.target.value; store.save(); };
-    $("#v3toStaff").onclick = () => { stopSpeech(); T.setRole("支援者"); location.hash = `#/p/${PID}`; };
+    $("#v3helperSel") && ($("#v3helperSel").onchange = (e) => { set.helper = e.target.value; store.save(); });
+    $("#v3methodSel") && ($("#v3methodSel").onchange = (e) => { set.method = e.target.value; store.save(); });
+    app.querySelectorAll("[data-askset]").forEach((c) => (c.onchange = () => {
+      set.asks = Object.keys(ASKS).filter((a) => (a === c.dataset.askset ? c.checked : set.asks.includes(a)));
+      v3.ask = 0; store.save(); rerender(`[data-askset="${c.dataset.askset}"]`);
+    }));
+    app.querySelectorAll("[data-opt]").forEach((c) => (c.onchange = () => {
+      const a = c.dataset.opt, h = new Set(set.hide[a] || []);
+      c.checked ? h.delete(c.value) : h.add(c.value);
+      set.hide[a] = [...h]; store.save(); rerender(`[data-opt="${a}"][value="${c.value}"]`);
+    }));
     if (fb) T.announce(fb);
     if (focusSel) app.querySelector(focusSel)?.focus({ preventScroll: false });
   }
@@ -313,7 +385,7 @@
     if (e.key === "ArrowRight") { e.preventDefault(); document.getElementById("v3next")?.click(); }
     if (e.key === "ArrowLeft" && v3.i > 0) { e.preventDefault(); document.getElementById("v3prev")?.click(); }
   });
-  T.route(`#/p/${PID}/v3`, "v3", "わたしの あゆみ（本人向け絵巻物 V3）", (params) => renderV3(params));
+  T.route(`#/p/${PID}/v3`, "v3", "わたしの あゆみ", (params) => renderV3(params));
 
   // =====================================================================
   // 会議画面 (F-7)
@@ -328,7 +400,6 @@
     { id: "close", name: "⑥ おわりに" },
   ];
   const KINDS = ["本人の表現", "観察事実", "解釈", "本人の意思の仮説", "提案", "質問"];
-  const CONSENT = ["本人と確認できた", "本人未確認", "今回は尋ねていない", "本人が回答を見送った", "記録を希望しない"];
   const mt = { step: "consent", q: 1 };
   const info = M.info;
   const participants = () => M.participants.map((p, i) => ({ id: p["参加者ID"], name: p["氏名"], role: p["役割・関係"], view: p["議論上の視点"], color: T.PART_COLORS[i] }));
@@ -353,18 +424,18 @@
     let panel = "";
 
     if (mt.step === "consent") {
-      const last = store.d.consents[store.d.consents.length - 1];
+      const lastOf = (k) => store.d.consents.filter((c) => c.kind === k).slice(-1)[0];
+      const group = (k, opts) => `<fieldset><legend>${k}の意思</legend>
+            ${opts.map((c) => `<label class="radio"><input type="radio" name="${k}" value="${c}"> ${c}</label>`).join("")}
+            <p class="note">いま：${esc(lastOf(k)?.result || "まだ確かめていない")}</p></fieldset>`;
       panel = `
         <h2>はじめに：参加と記録の意思確認</h2>
-        <p>会議の冒頭で、本人の参加と記録の意思を確かめます。説明・確認は、日常ケアを直接担当しない研究員が担います（参考資料3）。沈黙や無反応を同意・拒否として扱いません。</p>
+        <p>会議の冒頭で、参加するかと、記録してよいかを、別々に確かめます。説明・確認は、日常ケアを直接担当しない研究員が担います。沈黙や無反応を同意・拒否として扱いません。選ばなければ「まだ確かめていない」のままです。</p>
         <form id="consentForm" class="evt">
-          <fieldset><legend>参加と記録の意思（確認状況）</legend>
-            ${CONSENT.map((c, i) => `<label class="radio"><input type="radio" name="result" value="${c}" ${i === 0 && !last ? "" : last?.result === c ? "checked" : ""} required> ${c}</label>`).join("")}
-          </fieldset>
-          <label>確認の方法（本人に合う伝え方）<input name="method" value="${esc(last?.method || "")}" placeholder="例: 写真カードで「はなす／きく／やすむ」を示した"></label>
-          <label>確認した人<input name="by" value="${esc(last?.by || "")}" placeholder="例: 研究員A"></label>
+          <div class="two-col">${group("参加", ["参加したいと表した", "参加しないと表した", "いまは決めない", "回答を見送った"])}${group("記録", ["記録してよいと表した", "記録を希望しない", "いまは決めない", "回答を見送った"])}</div>
+          <label>確認の方法（本人に合う伝え方）<input name="method" placeholder="例: 写真カードで「はなす／きく／やすむ」を示した"></label>
+          <label>確認した人<input name="by" placeholder="例: 研究員A"></label>
           <button class="btn primary" type="submit">記録する</button>
-          ${last ? `<p class="note">最終記録: ${esc(fmtDate(last.at.slice(0, 10)))} ${esc(last.result)}（${esc(last.by || "確認者未記入")}）</p>` : ""}
         </form>`;
     } else if (mt.step === "taste") {
       const sc = T.sceneById[info["場面ID"]];
@@ -399,7 +470,7 @@
           </div>
           <label>内容<textarea name="text" rows="3" required></textarea></label>
           <label>根拠・未確認事項（例: 原記録10-08／C1008／U1008_01）<input name="ref" value="原記録${esc(info["原記録ID"])}／${esc(info["場面ID"])}"></label>
-          <p class="note">「本人の表現」には本人が示した言葉・動きをそのまま書きます。周囲の推測は「解釈」「本人の意思の仮説」に分けます（P-2）。</p>
+          <p class="note">「本人の表現」には本人が示した言葉・動きをそのまま書きます。周囲の推測は「解釈」「本人の意思の仮説」に分けます。</p>
           <p id="stmtErr" class="form-error" role="alert" hidden></p>
           <button class="btn primary" type="submit">加える</button>
         </form>`;
@@ -408,7 +479,7 @@
       const rows = ps.concat([{ id: "person", name: "本人", view: "本人" }, { id: "peer", name: "ピアサポーター", view: "ピア" }]);
       panel = `
         <h2>③ 見方の比較</h2>
-        <p class="note">共通点・違い・分からなさを残します。多数決やまとめで一本化しません（FR-7.7）。</p>
+        <p class="note">共通点・違い・分からなさを残します。多数決やまとめで一本化しません。</p>
         <div class="table-scroll"><table class="plain"><caption class="sr-only">参加者ごと・問いごとの見方</caption>
           <thead><tr><th scope="col">参加者（視点）</th>${[1, 2, 3].map((n) => `<th scope="col">問い${qLabel(n)}</th>`).join("")}</tr></thead>
           <tbody>${rows.map((p) => `<tr><th scope="row">${p.color ? `<span class="pdot inline" style="background:${p.color}" aria-hidden="true"></span>` : ""}${esc(p.name)}<div class="note">${esc(p.view)}</div></th>
@@ -444,7 +515,7 @@
           <button class="btn" type="submit">書き直した内容を保存する</button>
         </form>
         <h3>変えるなら、小さく試す計画を決める</h3>
-        <p class="note">拒否・苦痛があれば直ちに止めます（P-5）。* は必須です。</p>
+        <p class="note">拒否・苦痛があれば直ちに止めます。* は必須です。</p>
         <form id="planForm" class="evt" novalidate>
           <div class="two-col">
             <label>何を（いまの関わり・環境）*<textarea name="from" rows="2" required aria-describedby="planErr"></textarea></label>
@@ -456,7 +527,7 @@
           </div>
           <div class="two-col">
             <label>予定する時期<input name="when" placeholder="例: 1回目から2週間"></label>
-            <label>余韻を確かめる日<input type="date" name="afterglowDate"></label>
+            <label>次の確認日<input type="date" name="nextCheck"></label>
           </div>
           <label>何に目を向けるか（観察する場面・拾い方）<textarea name="observe" rows="2"></textarea></label>
           <label>止める条件 *<textarea name="stop" rows="2" required aria-describedby="planErr">拒否・苦痛の表現があれば直ちに止め、必要な支援を続ける</textarea></label>
@@ -468,7 +539,7 @@
     } else {
       panel = `
         <h2>⑥ おわりに</h2>
-        <p>会議を終えると、次の内容がダッシュボードに反映されます（FR-0.4.2）。</p>
+        <p>会議を終えると、次の内容がダッシュボードに反映されます。</p>
         <ul>
           <li>加えた見方：${MT.statements.length}件</li>
           <li>試行計画：${store.d.plans.length}件</li>
@@ -519,7 +590,12 @@
     app.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { mt.q = +b.dataset.q; renderMeeting({}, false, `[data-q="${mt.q}"]`); }));
 
     const form = (id, fn) => { const f = $(id); if (f) f.onsubmit = (e) => { e.preventDefault(); fn(new FormData(f), f); }; };
-    form("#consentForm", (fd) => { store.d.consents.push({ result: fd.get("result"), method: fd.get("method"), by: fd.get("by"), at: new Date().toISOString(), meeting: info["会議ID"] }); save("意思確認を記録しました", "#consentForm button"); });
+    form("#consentForm", (fd) => {
+      const got = ["参加", "記録"].filter((k) => fd.get(k));
+      for (const k of got) store.d.consents.push({ kind: k, result: fd.get(k), method: fd.get("method"), by: fd.get("by"), at: new Date().toISOString(), meeting: info["会議ID"], q: T.curQ?.()?.id || "" });
+      if (fd.get("記録") === "記録を希望しない") { (store.d.stops ||= []).push({ kind: "研究記録の停止希望", who: fd.get("by"), at: new Date().toISOString() }); store.d.researchStop = { kind: "研究記録の停止希望", at: new Date().toISOString(), who: fd.get("by") }; store.d.drafts = {}; }
+      save(got.length ? "意思確認を記録しました" : "選ばれていないため、まだ確かめていないままです", "#consentForm button");
+    });
     form("#stmtForm", (fd) => {
       const err = $("#stmtErr");
       if (!fd.get("pid") || !fd.get("kind") || !fd.get("text").trim()) { err.hidden = false; err.textContent = "「だれの見方か」「種類」「内容」を入力してください。"; return; }
@@ -545,12 +621,12 @@
       }
       const id = `P${store.d.plans.length + 2}`; // P1 is the mock plan from the seed meeting
       store.d.plans.push({ id, meeting: info["会議ID"], change: `${fd.get("from")} → ${fd.get("to")}`, owner: fd.get("owner"), scene: fd.get("scene"),
-        when: fd.get("when"), afterglowDate: fd.get("afterglowDate"), observe: fd.get("observe"), stop: fd.get("stop"), consent: fd.get("consent"), at: new Date().toISOString() });
+        when: fd.get("when"), nextCheck: fd.get("nextCheck"), from: fd.get("from"), to: fd.get("to"), q: T.curQ?.()?.id || "", observe: fd.get("observe"), stop: fd.get("stop"), consent: fd.get("consent"), at: new Date().toISOString() });
       save(`試行計画 ${id} を登録しました。ダッシュボードの実践結果に表示されます`, "#planForm button");
     });
     $("#closeMeeting") && ($("#closeMeeting").onclick = () => { logEvent("会議終了"); document.body.classList.remove("presenting"); location.hash = `#/p/${PID}`; T.announce("会議を終えました。ダッシュボードに反映しました"); });
     if (focusSel) app.querySelector(focusSel)?.focus();
     else if (params.step) $("#meetPanel h2")?.setAttribute("tabindex", "-1"), $("#meetPanel h2")?.focus();
   }
-  T.route(`#/p/${PID}/meeting`, "meeting", "ケース会議（F-7）", (params) => renderMeeting(params));
+  T.route(`#/p/${PID}/meeting`, "meeting", "ケース会議", (params) => renderMeeting(params));
 })();
