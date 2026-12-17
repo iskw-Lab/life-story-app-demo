@@ -191,7 +191,7 @@
     const recOpts = Object.values(nodes).filter((n) => n.type === "record");
     return `<details class="card-like" id="patch"><summary>このノードを直す（パッチ）</summary>
       <form class="evt" id="patchForm" data-target="${esc(id)}">
-        <p class="note">修正は根拠の記録とともに入力します。記録に無いこと（支援者の知識）は使いません。記録に無いことを反映するときは、先に下の「記録を追加する」で根拠の記録を足してください（FR-4.12）。</p>
+        <p class="note">修正は根拠の記録とともに入力します。記録に無いこと（支援者の知識）は使いません。記録に無いことを反映するときは、先に下の「記録を追加する」で根拠の記録を足してください。</p>
         <label>操作<select name="op">${PATCH_OPS.map((o) => `<option>${o}</option>`).join("")}</select></label>
         <label>修正後の内容（修正のとき）<textarea name="after" rows="2">${esc(textOf(current(id)))}</textarea></label>
         <label>根拠の記録（1件以上。複数選べます）<select name="evidence" multiple size="5" required>${recOpts.map((r) => `<option value="${esc(r.id)}">${esc(r.ref)} ${esc(T.clip(r.text, 30))}</option>`).join("")}</select></label>
@@ -217,7 +217,7 @@
     const extra = [];
     if (n.type === "will") extra.push(`<p><b>種類：</b>${n.kind === "will" ? "時期をまたいで表れる意思" : "一時的な選好"}（${esc((n.periods || []).join("・"))}）</p>`,
       `<p><b>別の読み方：</b></p><ul>${(n.counter_readings || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`,
-      `<p class="note">AI による推定の候補です。確認点③で人が採否を決めます。採用するまで本人向けの画面には出しません（FR-4.16）。</p>`);
+      `<p class="note">AI による推定の候補です。確認点③で人が採否を決めます。採用するまで本人向けの画面には出しません。</p>`);
     if (n.type === "obstacle") extra.push(`<p><b>種類：</b>${esc(OBS_KIND[n.kind] || n.kind)}／<b>偏っている見方：</b>${esc(n.viewpoint)}</p>`);
     if (n.type === "prospect") extra.push(`<p><b>先例：</b>${esc(n.precedent?.kind === "effect" ? "支援の効果" : "見逃されたこと")}（${esc(n.precedent?.period)}）${esc(n.precedent?.description)}</p><p><b>向き：</b>${esc(DIRECTION[n.direction] || n.direction)}</p>`);
     if (n.type === "issue") extra.push(`<p><b>優先度：</b>${esc(n.priority)}／喫緊性 ${esc(n.urgency)}／結び付く意思 ${esc(n.will_relevance?.will)}：${esc(n.will_relevance?.reason)}</p>`);
@@ -246,7 +246,7 @@
     const ansBad = (ck.no_answer || []).filter((x) => x.has_answer).map((x) => x.id);
     const J = Q.judgments;
     return `
-      <p class="note">ライフヒストリー全体から、S0〜S11 の流れで支援者が考え続けるための問いを作ります。問いは支援者が考える材料です。本人と確かめたいこと（1〜3個）は、採用した問いを手がかりに0回目に本人と選びます（FR-4.18）。会議資料や本人向けの画面に全件は並べません。</p>
+      <p class="note">ライフヒストリー全体から、S0〜S11 の流れで支援者が考え続けるための問いを作ります。問いは支援者が考える材料です。本人と確かめたいこと（1〜3個）は、採用した問いを手がかりに0回目に本人と選びます。会議資料や本人向けの画面に全件は並べません。</p>
       <p><span class="badge cand">AI による推定の候補</span> <span class="badge mock">架空のシーズデータ</span> <span class="note">実行 ${esc(Q.run_id)}・${esc(Q.model)}・${esc(Q.created.slice(0, 10))}。文はすべてマスク後のもの（［母］［職員A］［施設A］など）。置換表はこの画面にはありません。</span></p>
       ${stale.size ? `<p class="field-warn" role="status">人のパッチにより、${[...stale].map((s) => esc(s)).join("・")} に「古い」印が付いています。再実行は人が指示します。</p>
         <p><button class="btn small" id="rerunBtn">再実行を指示する（記録だけ）</button> <span class="note">指示 ${store.d.qgenRerun.length}件。実際の再実行は <code>scripts/generate_questions.py</code> で行い、上流の修正内容（理由を含む）を添えます。</span></p>` : ""}

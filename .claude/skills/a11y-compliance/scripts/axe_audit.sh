@@ -13,7 +13,7 @@ mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 
 routes=("$@")
-[ ${#routes[@]} -eq 0 ] && routes=('#/' '#/p/P001' '#/p/P001/qgen' '#/p/P001/d/start' '#/p/P001/d/questions' '#/p/P001/d/reflection' '#/p/P001/d/practice' '#/p/P001/d/awareness' '#/p/P001/d/health' '#/p/P001/d/next' '#/p/P001/v1' '#/p/P001/v2' '#/p/P001/v3' '#/p/P001/meeting')
+[ ${#routes[@]} -eq 0 ] && routes=('#/' '#/p/P001' '#/p/P001/guide' '#/p/P001/guide?step=B1' '#/p/P001/guide?step=B3' '#/p/P001/guide?step=D1' '#/p/P001/list' '#/p/P001/record' '#/p/P001/overview' '#/p/P001/qgen' '#/p/P001/d/start' '#/p/P001/d/questions' '#/p/P001/d/reflection' '#/p/P001/d/practice' '#/p/P001/d/awareness' '#/p/P001/d/health' '#/p/P001/d/next' '#/p/P001/v1' '#/p/P001/v2' '#/p/P001/v3' '#/p/P001/meeting')
 
 # Copy index.html with absolute asset paths and the axe runner appended.
 sed -e "s#src=\"data/seed.js\"#src=\"$PROTO/data/seed.js\"#" \
@@ -21,6 +21,7 @@ sed -e "s#src=\"data/seed.js\"#src=\"$PROTO/data/seed.js\"#" \
     -e "s#src=\"views.js\"#src=\"$PROTO/views.js\"#" \
     -e "s#src=\"data/qgen.js\"#src=\"$PROTO/data/qgen.js\"#" \
     -e "s#src=\"qgen.js\"#src=\"$PROTO/qgen.js\"#" \
+    -e "s#src=\"flow.js\"#src=\"$PROTO/flow.js\"#" \
     -e "s#href=\"style.css\"#href=\"$PROTO/style.css\"#" \
     "$PROTO/index.html" > "$TMP/page.html"
 cat >> "$TMP/page.html" <<EOF

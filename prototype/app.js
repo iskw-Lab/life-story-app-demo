@@ -182,6 +182,8 @@
 
   // practice events recorded in this browser (F-8 / FR-3.1.12)
   const events = () => store.d.events;
+  // follow-ups on one event (そのあと): legacy afterPerson/afterSupporter are read, never copied
+  const followupsOf = (e) => [...(e.afterPerson || e.afterSupporter ? [{ person: e.afterPerson || "", self: e.afterSupporter || "", date: "", who: "", at: e.at, legacy: true }] : []), ...(e.followups || [])];
 
   // ---------- tooltip ----------
   const tip = $("#tooltip");
@@ -353,7 +355,7 @@
       <div style="margin:6px 0"><span class="badge">${esc(r.recall)}</span> <span class="badge">原典</span></div>
       <div class="rawtext">${text}</div>
       <h4>この原記録から作られた場面</h4>${sc.map((s) => refChip({ type: "scene", id: s.id })).join(" ")}
-      <p class="note">閲覧範囲（全文／抜粋／記録IDのみ）は未決事項 U-3。試作では全文を表示しています。</p>`);
+      <p class="note">閲覧範囲（全文／抜粋／記録IDのみ）はまだ決まっていません。試作では全文を表示しています。</p>`);
   }
 
   // ---------- V1 renderer (F-3.1) ----------
@@ -758,7 +760,7 @@
     return `<div class="stepper" aria-label="循環の進み具合">${PHASES.map((p) => `<span class="step ${c.done.includes(p) ? "done" : p === c.now ? "now" : ""}"${p === c.now ? ' aria-current="step"' : ""}><i aria-hidden="true"></i>${p}</span>`).join("")}</div>`;
   }
   const pendingCands = () => S.candidates.filter((c) => /要確認|未検証/.test(c.status || "要確認")).length;
-  const pendingAfterglow = () => events().filter((e) => !e.afterPerson && !e.afterSupporter).length;
+  const pendingAfterglow = () => events().filter((e) => !followupsOf(e).length).length;
 
   // ---------- 身体と医療の経過 (F-15, P-11) ----------
   // Interpretation may wait; body signs and pain go to a follow-up check now.
@@ -781,9 +783,9 @@
   const noEngageScenes = () => scenes.filter((x) => { const us = unitsByScene[x.id] || []; return us.some((u) => BEHAV_RE.test(u.text)) && !us.some((u) => ENGAGE_RE.test(u.text)); });
   // FR-8.3: words that describe the supporter's impression or only that behaviour stopped
   function expressionWarning(text) {
-    if (/落ち着|おとなしく/.test(text)) return "「落ち着いた」は、行動が収まったことを示す言葉です。安心したとは限りません。表情・身体の緊張・示した言葉や動きをそのまま書き、支援者の印象は余韻の欄に書いてください。";
+    if (/落ち着|おとなしく/.test(text)) return "「落ち着いた」は、行動が収まったことを示す言葉です。安心したとは限りません。表情・身体の緊張・示した言葉や動きをそのまま書き、支援者の印象は「そのあと、どうでしたか？」の「自分に残ったこと」に書いてください。";
     if (MGMT_RE.test(text)) return `「${text.match(MGMT_RE)[0]}」は、本人の様子を支援する側から一語で言い表す言葉です。本人が示した言葉や動きをそのまま書いてください。`;
-    if (/楽しそう|嬉しそう|うれしそう|満足|安心して|穏やか|機嫌/.test(text)) return "「楽しそう」などは支援者の印象です。印象は余韻の欄に書き、ここには示した言葉や動きをそのまま書いてください。";
+    if (/楽しそう|嬉しそう|うれしそう|満足|安心して|穏やか|機嫌/.test(text)) return "「楽しそう」などは支援者の印象です。印象は「自分に残ったこと」に書き、ここには示した言葉や動きをそのまま書いてください。";
     return "";
   }
 
@@ -797,7 +799,7 @@
     const hp = healthPending().length;
     if (hp) list.unshift({ id: "health", text: `身体サインの受診・対応を確かめる（${hp}件）`, owner: "", href: detailHref("health") });
     list.push({ id: "next-meeting", text: "次の会議（振り返って支援を見直す回）の日を決める", owner: "", href: "" });
-    for (const e of events().filter((x) => !x.afterPerson && !x.afterSupporter)) list.push({ id: `after-${e.id}`, text: `${fmtDate(e.date)} の実践（${e.id}）に、その後の様子と余韻を書き足す`, owner: "", href: detailHref("practice") });
+    for (const e of events().filter((x) => !followupsOf(x).length)) list.push({ id: `after-${e.id}`, text: `${fmtDate(e.date)} の記録（${e.id}）に、そのあとの様子を追記する`, owner: "", href: `#/p/${PID}/record?after=${e.id}` });
     for (const pl of store.d.plans || []) list.push({ id: `plan-${pl.id}`, text: `試行計画 ${pl.id} を試す：${pl.change}`, owner: pl.owner || "", date: pl.afterglowDate || "", href: detailHref("practice") });
     const ov = store.d.tasks || {};
     return list.map((t) => ({ status: "未着手", date: "", ...t, ...(ov[t.id] || {}) }));
@@ -843,15 +845,15 @@
         <section class="card case-card" aria-labelledby="caseP001h">
           <h3 id="caseP001h">P001 <span class="badge mock">シード・架空</span></h3>
           <p class="case-now"><span class="case-k">現在</span>${esc(PHASE_PLAIN[c.now])}</p>
-          <p class="case-next"><span class="case-k">次にすること</span><a href="${detailHref("practice", "record")}">実践を記録</a></p>
+          <p class="case-next"><span class="case-k">記録</span><a href="#/p/${PID}/record">今日のことを記録する</a></p>
           ${stepperHtml()}
-          <a class="btn primary case-open" href="#/p/${PID}" aria-describedby="caseP001d">P001の会議・記録を開く</a>
-          <p class="note" id="caseP001d">問い・振り返り・日常で試したこと・ライフストーリーを、1つの画面で見られます。</p>
+          <a class="btn primary case-open" href="#/p/${PID}" aria-describedby="caseP001d">P001 を開く</a>
+          <p class="note" id="caseP001d">今の段階、今回の問い、試すことから始められます。</p>
           <details class="case-counts"><summary>件数の詳細</summary>
             <dl class="kv">
               <dt>次の会議</dt><dd>未設定 <span class="muted">（目安：前回の会議から2〜4週後）</span></dd>
-              <dt>余韻の書き足し待ち</dt><dd>${pendingAfterglow()} 件</dd>
-              <dt>試行の中止</dt><dd>${events().filter((e) => e.stopped).length} 件</dd>
+              <dt>そのあとの追記待ち</dt><dd>${pendingAfterglow()} 件</dd>
+              <dt>中止・見送り</dt><dd>${events().filter((e) => e.stopped).length + (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開").length} 件</dd>
               <dt>意思確認の期限</dt><dd>未登録</dd>
               <dt>判定していない候補</dt><dd>${pendingCands()} 件</dd>
             </dl>
@@ -861,7 +863,7 @@
       <h2 class="section-title">今後の予定</h2>
       <div class="card"><div>次の会議の日は、まだ決まっていません。<a href="${detailHref("next", "task-next-meeting")}">次にすることで日を決める</a></div>
         <div class="note" style="margin-top:6px">前回: ${esc(info["会議ID"])}（模擬）・焦点「${esc(info["主題"])}」</div></div>
-      <p class="note">並び順は次の予定日順です。本人の状態の良し悪しで並べ替えたり色分けしたりはしません（P-7）。</p>`;
+      <p class="note">並び順は次の予定日順です。本人の状態の良し悪しで並べ替えたり色分けしたりはしません。</p>`;
   }
 
   // ---------- dashboard (F-0.2): A4 one-page overview + detail pages ----------
@@ -946,7 +948,7 @@
             </div></section>
         </div>
       </section>`;
-    }).join("") + `<p class="note">採否と変更の時刻を残します。採否はいつでも取り消せます（F-4）。</p>
+    }).join("") + `<p class="note">採否と変更の時刻を残します。採否はいつでも取り消せます。</p>
       <details class="box q-views"><summary>問いを考えるときの視点</summary><ul>
         <li><b>二つの苦労：</b>本人が強いられている苦労を、取り除けているか。本人の希望の中にある苦労や失敗の機会を、先回りして奪っていないか。</li>
         <li><b>体験の機会：</b>外出・遊び・人との関わりなど、いろいろな体験の機会が、時期によってどう変わったか（ライフストーリーの社会制度・生活の場と重ねる）。</li>
@@ -967,15 +969,17 @@
       <section class="box" aria-labelledby="rf1"><h2 class="box-h" id="rf1">確認できる事実 <span class="badge">原記録にもとづく</span> <span class="badge mock">模擬整理</span></h2>
         <p class="gist">${esc(firstSentence(fact, 80))}</p>
         <details><summary>全文を読む</summary><p>${esc(fact)}</p></details></section>
-      <section aria-labelledby="rf2"><h2 class="sub-h" id="rf2">現在の仮説（併存させて保持・多数決で決めない）</h2>
+      <section aria-labelledby="rf2"><h2 class="sub-h" id="rf2">今のところの見方（いくつも残す・多数決で決めない）</h2>
         ${hyps.map((h, i) => `<div class="hyp"><b>H${i + 1}</b><span style="flex:1">${esc(h.replace(/^[①②③④⑤]/, ""))}</span><span class="badge">保留</span></div>`).join("")}
-        <details><summary>補足を読む</summary><p>${esc(sum["F-uncertainty"]["内容"].split("。").slice(1).join("。"))}</p></details>
-        <p class="note">仮説に合わなかったこと：${(store.d.misreadings || []).length}件 <a href="${detailHref("practice", "misread")}">読み違いと関わり直しを見る</a></p></section>
+        <p class="note">もとの記録：<a href="#/p/${PID}/v2?focus=${focus.id}">${esc(recordTypeOf(focus))}を開く（${focus.id}）</a></p>
+        <details><summary>まだ分からないこと</summary><p>${esc(sum["F-uncertainty"]["内容"].split("。").slice(1).join("。"))}</p></details>
+        <p class="note">見方と違ったこと：${(store.d.misreadings || []).length}件 <a href="${detailHref("practice", "misread")}">思っていたことと違ったことを見る</a></p></section>
       ${returnsHtml(hyps)}
-      <div class="two-col" style="margin-top:10px" id="afterglow">
-        <section class="box" aria-labelledby="rf3"><h2 class="box-h" id="rf3">その後の本人の様子（余韻）</h2>${evs.filter((e) => e.afterPerson).map((e) => `<div>${fmtDate(e.date)} ${esc(e.afterPerson)}</div>`).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
-        <section class="box" aria-labelledby="rf4"><h2 class="box-h" id="rf4">支援者自身に残ったこと（余韻）</h2>${evs.filter((e) => e.afterSupporter).map((e) => `<div>${fmtDate(e.date)} ${esc(e.afterSupporter)}</div>`).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
-      </div>
+      <section id="afterglow" aria-labelledby="rfa"><h2 class="sub-h" id="rfa">そのあと、どうでしたか？</h2>
+      <div class="two-col">
+        <section class="box" aria-labelledby="rf3"><h3 class="box-h" id="rf3">本人の様子</h3>${evs.flatMap((e) => followupsOf(e).filter((f) => f.person).map((f) => `<div>${fmtDate(f.date || e.date)} ${esc(f.person)}</div>`)).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
+        <section class="box" aria-labelledby="rf4"><h3 class="box-h" id="rf4">自分に残ったこと</h3>${evs.flatMap((e) => followupsOf(e).filter((f) => f.self).map((f) => `<div>${fmtDate(f.date || e.date)} ${esc(f.self)}</div>`)).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
+      </div></section>
       <section class="box" style="margin-top:10px" id="person" aria-labelledby="rf5"><h2 class="box-h" id="rf5">本人の振り返り（本人と見た画面での反応）</h2>${personReactionsHtml()}</section>
       <section id="statements" aria-labelledby="rf6">
         <h2 class="sub-h" id="rf6">会議で出た見方 <span class="badge mock">模擬</span></h2>
@@ -1006,15 +1010,15 @@
   }
   function misreadHtml(c) {
     const ms = store.d.misreadings || [];
-    const basisOpts = [...c.hyps.map((h, i) => `仮説 H${i + 1}：${clip(h.replace(/^[①②③④⑤]/, ""), 30)}`), ...c.plans.map((pl) => `試行計画 ${pl.id}：${clip(pl.change, 30)}`), "試行計画 P1（模擬案）", "その他（補足に書く）"];
-    return `<section id="misread" tabindex="-1" aria-labelledby="mrh"><h2 class="sub-h" id="mrh">読み違いと関わり直し（${ms.length}件）</h2>
-      <p class="note">仮説や関わりが、本人の反応に合わなかったことを残します。失敗を責めるためではなく、本人への理解を深める材料です。人事評価には使いません（P-7, P-12）。</p>
+    const basisOpts = [...c.hyps.map((h, i) => `見方 H${i + 1}：${clip(h.replace(/^[①②③④⑤]/, ""), 30)}`), ...c.plans.map((pl) => `試行計画 ${pl.id}：${clip(pl.change, 30)}`), "試行計画 P1（模擬案）", "その他（補足に書く）"];
+    return `<section id="misread" tabindex="-1" aria-labelledby="mrh"><h2 class="sub-h" id="mrh">思っていたことと違ったこと（${ms.length}件）</h2>
+      <p class="note">今のところの見方や関わりが、本人の反応に合わなかったことを残します。失敗を責めるためではなく、本人への理解を深める材料です。人事評価には使いません。</p>
       ${ms.map((m) => `<div class="evt-item"><b>${fmtDate(m.date)}</b>（${esc(m.id)}・気づいた人 ${esc(m.who)}）
-        <div>元の仮説・関わり: ${esc(m.basis)}${m.basisText ? `（${esc(m.basisText)}）` : ""}</div><div>合わなかった本人の反応: ${esc(m.reaction)}</div>
+        <div>もとの見方・関わり: ${esc(m.basis)}${m.basisText ? `（${esc(m.basisText)}）` : ""}</div><div>合わなかった本人の反応: ${esc(m.reaction)}</div>
         ${m.changed ? `<div>変えた条件: ${esc(m.changed)}</div>` : ""}${m.reengage ? `<div>関わり直した内容とその後: ${esc(m.reengage)}</div>` : ""}</div>`).join("") || '<div class="empty">まだ記録がありません。</div>'}
-      <details class="card-like"><summary>読み違いを記録する</summary>
+      <details class="card-like"><summary>思っていたことと違ったことを記録する</summary>
         <form class="evt" id="misForm">
-          <label>元の仮説・関わり<select name="basis">${basisOpts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></label>
+          <label>もとの見方・関わり<select name="basis">${basisOpts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></label>
           <label>補足（任意）<input name="basisText"></label>
           <label>合わなかった本人の反応（示した言葉や動き）<textarea name="reaction" rows="2" required></textarea></label>
           <label>気づいた日<input type="date" name="date" required value="2026-11-08"></label>
@@ -1024,8 +1028,6 @@
           <button class="btn primary" type="submit">記録する</button>
         </form></details></section>`;
   }
-  const STOP_KINDS = ["", "回答の見送り", "試行の拒否", "研究記録の停止希望", "苦痛による中止"];
-  const STOP_STOPS = ["試行の拒否", "研究記録の停止希望", "苦痛による中止"];
   const VIEWPOINT_EXAMPLES = [
     ["安心", "身体が楽に過ごせるか。情報が届き、先の見通しを持てるか。休む・離れる選択があるか。", "本人の表現、身体の様子、環境・情報提示の変更、利用可能な支援・医療記録"],
     ["表現", "伝える手段が使えるか。「違う」「いや」「まだ」を受け止めてもらえるか。", "本人の言葉・身振り・作品、訂正の場面、絵巻物や記録の変更履歴"],
@@ -1046,7 +1048,7 @@
     const active = pqs.filter((q) => q.status === "本人と選んだ");
     const sp = store.d.startPoints || {};
     return `
-      <p class="note">0回目に、本人と希望する関係者が持ち寄った材料から「本人と確かめたいこと」（個別の問い）を1〜3個選び、問いごとに出発点を残します（様式A、FR-1.5・FR-1.6）。AI の問いは支援者が考える材料で、<a href="#/p/${PID}/qgen">問い生成の流れ</a>で採用したものを候補にできます。</p>
+      <p class="note">0回目に、本人と希望する関係者が持ち寄った材料から「本人と確かめたいこと」（個別の問い）を1〜3個選び、問いごとに出発点を残します（様式A）。AI の問いは支援者が考える材料で、<a href="#/p/${PID}/qgen">問い生成の流れ</a>で採用したものを候補にできます。</p>
       ${active.length > 3 ? `<p class="field-warn" role="status">本人と選んだ問いが ${active.length} 個あります。1〜3個を目安に絞ると、本人と確かめやすくなります。</p>` : ""}
       <section aria-labelledby="pq-h"><h2 class="sub-h" id="pq-h">本人と確かめたいこと（${pqs.length}件、本人と選んだもの ${active.length}件）</h2>
         ${pqs.map((q) => {
@@ -1091,7 +1093,7 @@
   function conditionsHtml() {
     const cs = store.d.conditions || [], vs = store.d.newViewpoints || [];
     return `<section id="conditions" tabindex="-1" aria-labelledby="cdh"><h2 class="sub-h" id="cdh">参画と実施条件（${cs.length}件）</h2>
-      <p class="note">本人の訂正・拒否・保留がどう扱われたか、参加を支える工夫、本人と支援者の負担（確認すること自体の負担を含む）を残します（FR-9.10）。</p>
+      <p class="note">本人の訂正・拒否・保留がどう扱われたか、参加を支える工夫、本人と支援者の負担（確認すること自体の負担を含む）を残します。</p>
       ${cs.map((x) => `<div class="evt-item"><b>${fmtDate(x.date)}</b>（${esc(x.who)}）<div>訂正・拒否・保留の扱い：${esc(x.handling)}</div>${x.support ? `<div>参加を支える工夫：${esc(x.support)}</div>` : ""}${x.burden ? `<div>負担：${esc(x.burden)}</div>` : ""}</div>`).join("") || '<div class="empty">まだ記録がありません。</div>'}
       <details class="card-like"><summary>参画と実施条件を記録する</summary>
         <form class="evt" id="condForm">
@@ -1115,11 +1117,11 @@
   function returnsHtml(hyps) {
     const rs = store.d.returns || [];
     return `<section id="returns" tabindex="-1" aria-labelledby="rth"><h2 class="sub-h" id="rth">解釈を本人に戻す（${rs.length}件）</h2>
-      <p class="note">重要な解釈を、本人に届く形（写真・絵・やさしい言葉）で本人に戻し、本人の訂正・異議・未確認をそのまま残します（FR-10.8）。戻す文は支援者の下書きで、本人と確かめるまで確定しません。</p>
+      <p class="note">重要な解釈を、本人に届く形（写真・絵・やさしい言葉）で本人に戻し、本人の訂正・異議・未確認をそのまま残します。戻す文は支援者の下書きで、本人と確かめるまで確定しません。</p>
       ${rs.map((x) => `<div class="evt-item"><b>${esc(x.hyp)}</b>（${fmtDate(x.date)}・${esc(x.who)}）<div>戻した言葉（下書き）：${esc(x.easy)}</div><div>本人の応答：<span class="badge">${esc(x.response)}</span>${x.detail ? ` ${esc(x.detail)}` : ""}</div></div>`).join("") || '<div class="empty">まだ記録がありません。</div>'}
       <details class="card-like"><summary>解釈を本人に戻した記録を書く</summary>
         <form class="evt" id="retForm">
-          <label>戻した解釈<select name="hyp">${hyps.map((h, i) => `<option>仮説 H${i + 1}：${esc(clip(h.replace(/^[①②③④⑤]/, ""), 30))}</option>`).join("")}</select></label>
+          <label>戻した解釈<select name="hyp">${hyps.map((h, i) => `<option>見方 H${i + 1}：${esc(clip(h.replace(/^[①②③④⑤]/, ""), 30))}</option>`).join("")}</select></label>
           <label>戻した言葉（やさしい言葉の下書き）<textarea name="easy" rows="2" required placeholder="例: ゆうがた、まつ ときは、しゃしんちょうが あると いい？"></textarea></label>
           <label>本人の応答<select name="response">${["そのとおり", "訂正", "異議", "未確認", "いまは こたえない"].map((v) => `<option>${v}</option>`).join("")}</select></label>
           <label>本人が示した言葉や動き<input name="detail"></label>
@@ -1131,27 +1133,16 @@
   function practiceFull(c) {
     const { sum, evs } = c;
     return `
-      <details class="card-like" id="record" open><summary><b>日常で試したことを記録する</b>（1.5回目）</summary>
-        <form class="evt" id="evtForm">
-          <label>試した日<input type="date" name="date" value="2026-11-05" required></label>
-          <label>支援・環境を何から何へ変えたか<input name="change" required placeholder="例: 夕方の配膳前に、写真帳と休息を選べる形で示した"></label>
-          <label>支援者がかけた言葉（実際の言い方）<input name="words" placeholder="例: 「写真帳と休けい、どっちにする？」"></label>
-          <label>本人が表したこと（言葉・視線・身振りをそのまま）<textarea name="expression" rows="2" required placeholder="印象語ではなく、示した言葉や動きをそのまま" aria-describedby="exprWarn"></textarea></label>
-          <p class="field-warn" id="exprWarn" role="status"></p>
-          <label>本人の拒否・ためらいと、それへの応じ方（あれば）<textarea name="hesitation" rows="2" placeholder="例: 手を引っこめた → 誘うのをやめ、5分後にもう一度たずねた"></textarea></label>
-          <label>止めたこと・見送ったこと（あれば）<select name="stopKind" aria-describedby="stopNote">${STOP_KINDS.map((k) => `<option value="${k}">${k || "なし"}</option>`).join("")}</select></label>
-          <p class="note" id="stopNote">回答の見送りは未回答として残し、試行や研究記録を止めたことにはしません。どの場合も必要な支援は続けます（FR-8.5）。中止を失敗として数えません。</p>
-          <button class="btn primary" type="submit">記録する</button>
-        </form>
-      </details>
+      <p id="record"><a class="btn primary" href="#/p/${PID}/record">今日のことを記録する</a> <span class="note">記録と「そのあと」の追記は、記録の画面にまとめました。</span></p>
       <h2 class="sub-h">これまでの記録（試した ${evs.filter((e) => !e.stopped).length}件 ／ 中止 ${evs.filter((e) => e.stopped).length}件）</h2>
-      ${evs.length ? evs.map((e) => `<div class="evt-item"><b>${fmtDate(e.date)}</b>（${esc(e.id)}） ${e.stopped ? `<span class="badge stop">${esc(e.stopKind || "中止")}</span>` : e.stopKind ? `<span class="badge">${esc(e.stopKind)}</span>` : '<span class="badge">試した</span>'}
-          <div>変えたこと: ${esc(e.change)}</div>${e.words ? `<div>かけた言葉: ${esc(e.words)}</div>` : ""}<div>本人が表したこと: ${esc(e.expression)}</div>${e.hesitation ? `<div>拒否・ためらいと応じ方: ${esc(e.hesitation)}</div>` : ""}
-          ${e.afterPerson || e.afterSupporter ? "" : `<button class="btn small" data-after="${e.id}">${fmtDate(e.date)} の実践に余韻を書き足す</button>`}</div>`).join("") : '<div class="empty">まだ記録がありません。上の欄から記録できます。</div>'}
+      ${evs.length ? evs.map((e) => `<div class="evt-item"><b>${fmtDate(e.date)}${e.time ? ` ${esc(e.time)}` : ""}</b>（${esc(e.id)}${e.recorder ? `・${esc(e.recorder)}` : ""}） ${e.stopped ? `<span class="badge stop">${esc(e.stopKind || "中止")}</span>` : e.stopKind ? `<span class="badge">${esc(e.stopKind)}</span>` : '<span class="badge">試した</span>'}
+          <div>したこと: ${esc(e.change)}</div>${e.words ? `<div>かけた言葉: ${esc(e.words)}</div>` : ""}<div>本人がしたこと: ${esc(e.expression)}</div>${e.response ? `<div>応じ方: ${esc(e.response)}</div>` : ""}${e.hesitation ? `<div>拒否・ためらいと応じ方: ${esc(e.hesitation)}</div>` : ""}
+          ${followupsOf(e).map((f) => `<div class="note">そのあと${f.date ? `（${fmtDate(f.date)}）` : ""}：${f.person ? `本人の様子 ${esc(f.person)}` : ""}${f.self ? ` ／ 自分に残ったこと ${esc(f.self)}` : ""}</div>`).join("")}
+          <a href="#/p/${PID}/record?after=${e.id}">${fmtDate(e.date)} の記録に、そのあとを追記する<span class="sr-only">（${esc(e.id)}）</span></a></div>`).join("") : '<div class="empty">まだ記録がありません。</div>'}
       <h2 class="sub-h">いま試している計画</h2>
       ${c.plans.map((pl) => `<div class="box" style="margin-bottom:8px"><h3 class="box-h">試行計画 ${esc(pl.id)} <span class="badge ok">会議 ${esc(pl.meeting)} で作成</span></h3>
-        <div><b>何を何から何へ:</b> ${esc(pl.change)}</div><div><b>担当・場面:</b> ${esc(pl.owner)} ／ ${esc(pl.scene)} ／ ${esc(pl.when)}</div>
-        <div><b>止める条件:</b> ${esc(pl.stop)}</div><div class="note">余韻の確認: ${esc(pl.afterglowDate || "未設定")} ／ 本人の意思確認: ${esc(pl.consent)}</div></div>`).join("")}
+        <div><b>いつもと何を変えるか:</b> ${esc(pl.change)}</div><div><b>担当・場面:</b> ${esc(pl.owner)} ／ ${esc(pl.scene)} ／ ${esc(pl.when)}</div>
+        <div><b>止める条件:</b> ${esc(pl.stop)}</div><div class="note">次の確認日: ${esc(pl.nextCheck || pl.afterglowDate || "未設定")} ／ 本人の意思確認: ${esc(pl.consent)}</div></div>`).join("")}
       <div class="box"><h3 class="box-h">試行計画 P1 <span class="badge mock">模擬案</span></h3><p class="gist">${esc(firstSentence(sum["F-nextAction"]["内容"], 60))}</p>
         <details><summary>全文を読む</summary><p>${esc(sum["F-nextAction"]["内容"])}</p><p class="note">本人と確かめる方法: ${esc(sum["F-askPerson"]["内容"])}</p></details></div>
       ${misreadHtml(c)}
@@ -1166,9 +1157,9 @@
       ${conditionsHtml()}`;
   }
   const LIST_GUIDE = {
-    health: `<p class="note">原因は断定しません。ただし「原因が分からない」ことは、確かめない理由にしません（P-11）。</p>`,
-    words: `<p>この言葉の奥にあることを、次の問いで読み直してください。言葉を使ってはいけない、という意味ではありません。</p><ul class="guide-qs">${MGMT_QS.map((q) => `<li>${q}</li>`).join("")}</ul><p class="note">言葉の一覧は試作の仮のものです。現場の職員・ピアと作ります（U-20）。</p>`,
-    noact: `<p class="note">自動で拾った候補です。行動の前後で、支援者がかけた言葉・用意した条件・環境を書き足すと、本人の困りごとや願いを読み取りやすくなります（P-12）。</p>`,
+    health: `<p class="note">原因は断定しません。ただし「原因が分からない」ことは、確かめない理由にしません。</p>`,
+    words: `<p>この言葉の奥にあることを、次の問いで読み直してください。言葉を使ってはいけない、という意味ではありません。</p><ul class="guide-qs">${MGMT_QS.map((q) => `<li>${q}</li>`).join("")}</ul><p class="note">言葉の一覧は試作の仮のものです。現場の職員・ピアと作ります。</p>`,
+    noact: `<p class="note">自動で拾った候補です。行動の前後で、支援者がかけた言葉・用意した条件・環境を書き足すと、本人の困りごとや願いを読み取りやすくなります。</p>`,
   };
   function awarenessFull(c, params = {}) {
     const items = checkItems(c);
@@ -1225,7 +1216,7 @@
     const sel = params.sel && bodyByScene[params.sel] && !pend.includes(params.sel) ? params.sel : "";
     const stateText = (id) => healthOf(id)?.status || (yearOf(sceneById[id].date) >= RECENT_YEAR ? "未確認" : `記録なし（${RECENT_YEAR}年より前）`);
     return `
-      <p class="lead-note"><b>気持ちの解釈は急がずに保留できます。身体の変化と苦痛への対応は先送りしません（P-11）。</b><br>
+      <p class="lead-note"><b>気持ちの解釈は急がずに保留できます。身体の変化と苦痛への対応は先送りしません。</b><br>
         原因は断定しません。ただし「原因が分からない」「障害のため」は、確かめない理由にしません。</p>
       ${sel ? `<section aria-labelledby="hlsel"><h2 class="sub-h" id="hlsel">選んだ場面</h2>${healthCard(sel)}</section>` : ""}
       <section aria-labelledby="hl1"><h2 class="sub-h" id="hl1">受診・対応を確かめるもの（${RECENT_YEAR}年以降の記録・${pend.length}件）</h2>
@@ -1236,7 +1227,7 @@
           <tbody>${all.slice().reverse().map((id) => `<tr id="hrow-${id}"><td>${fmtDate(sceneById[id].date)}</td><td>${esc(recordTypeOf(sceneById[id]))}</td>
             <td>${esc([...new Set(bodyByScene[id].map((b) => b.kind))].join("・"))}</td><td>${esc(stateText(id))}</td>
             <td><a href="${pend.includes(id) ? detailHref("health", `h-${id}`) : detailHref("health", `h-${id}`, `sel=${id}`)}">確認を記録する<span class="sr-only">（${id}）</span></a></td></tr>`).join("")}</tbody></table></div>
-        <p class="note">医療情報をだれが見られるかは未決です（U-21）。この試作では、記録はこのブラウザ内にだけ保存されます。</p></section>`;
+        <p class="note">医療情報をだれが見られるかは未決です。この試作では、記録はこのブラウザ内にだけ保存されます。</p></section>`;
   }
   function nextFull() {
     const ts = tasks();
@@ -1257,7 +1248,7 @@
       <td><span class="badge ${t.status === "済" ? "ok" : ""}">${esc(t.status)}</span></td></tr>`).join("")}</tbody></table>`;
 
   function renderDashboard() {
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › P001 ケース会議ダッシュボード`;
+    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › A4の概要`;
     const info = M.info;
     const c = dashCtx();
     const { evs } = c;
@@ -1270,12 +1261,12 @@
     app.innerHTML = `
       <div class="dash-a4">
       <div class="dash-head compact">
-        <h1>P001 ケース会議ダッシュボード</h1>
+        <h1>P001 A4の概要（会議資料）</h1>
         ${stepperHtml()}
         <span class="note">現在：<b>${esc(PHASE_PLAIN[cycleState().now])}</b></span>
         <span class="badge mock">模擬データを含む</span>
         <span style="flex:1"></span>
-        <a class="btn small no-print" href="#/p/${PID}/v3">本人と見る</a>
+        <a class="btn small no-print" href="#/p/${PID}/v3?from=${encodeURIComponent(`#/p/${PID}/overview`)}">本人と見る</a>
         <a class="btn small primary no-print" id="startMeeting" href="#/p/${PID}/meeting">会議を始める</a>
         <button class="btn small no-print" id="printBtn">A4で印刷</button>
       </div>
@@ -1312,14 +1303,14 @@
 
       <div class="tile-row three">
         ${tile("t-rev", "③ 振り返り", "reflection", `<p class="tile-lead"><a href="#/p/${PID}/v2?focus=${focus.id}">${esc(recordTypeOf(focus).replace(/の支援記録$/, ""))}の記録を開く（${focus.id}）</a></p>` + kv([
-          ["仮説", `${c.hyps.length}つ（すべて保留）`],
+          ["今のところの見方", `${c.hyps.length}つ（すべて保留）`],
           ["本人の反応", c.reactions.length ? Object.entries(rCount).map(([k, v]) => `${esc(k)} ${v}`).join("・") : '<span class="muted">まだなし</span>'],
           ["会議の見方", `${M.statements.length}件`],
         ]))}
         ${tile("t-prac", "④ 日常で試したことを記録", "practice", kv([
           ["いまの計画", `<span class="clamp1">${esc(tasks()[0]?.text || "")} ほか</span> <span class="muted">（P1 模擬案${c.plans.length ? `＋${c.plans.length}件` : ""}）</span>`],
           ["記録", `試した ${evs.length - stopped}件・中止 ${stopped}件${stopped ? ' <span class="badge stop">中止あり</span>' : ""}`],
-        ]) + `<p class="tile-lead"><a class="btn small primary" href="${detailHref("practice", "record")}">日常で試したことを記録する</a></p>`, "", "これまでの記録を見る")}
+        ]) + `<p class="tile-lead"><a class="btn small primary" href="#/p/${PID}/record">今日のことを記録する</a></p>`, "", "これまでの記録を見る")}
         ${tile("t-aware", "⑤ 気づき・未確認", "awareness", `<p class="tile-sub">今確認すること</p><ul class="check-mini">${checks.slice(0, 2).map((x) => `<li><span class="clamp1">${esc(x.text)}</span> <a href="${x.id === "health" ? detailHref("health") : detailHref("awareness", "list", `list=${x.id}`)}">${x.n}件の一覧<span class="sr-only">（${esc(x.text)}）</span></a></li>`).join("")}</ul>
           <p class="tile-lead"><a href="${detailHref("health")}">身体と医療の経過を開く</a> <span class="note">（確かめるもの ${healthPending().length}件）</span></p>`)}
       </div>
@@ -1333,7 +1324,7 @@
 
   function renderDetail(kind, params) {
     const d = DETAILS.find((x) => x.id === kind) || DETAILS[0];
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › ${esc(d.name)}`;
+    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ${esc(d.name)}`;
     const c = dashCtx();
     const body = { start: () => startFull(), questions: () => questionsFull(c), reflection: () => reflectionFull(c, params), practice: () => practiceFull(c), awareness: () => awarenessFull(c, params), health: () => healthFull(params), next: () => nextFull() }[d.id]();
     app.innerHTML = `
@@ -1341,7 +1332,7 @@
         <div class="dash-head compact">
           <h1>P001 ${esc(d.name)}</h1>
           <span style="flex:1"></span>
-          <a class="btn small" href="#/p/${PID}">← ダッシュボードへ戻る</a>
+          <a class="btn small" href="#/p/${PID}">← P001 の画面へ戻る</a>
         </div>
         <nav class="detail-tabs" aria-label="ダッシュボードの詳細ページ">
           <ul>${DETAILS.map((x) => `<li><a href="${detailHref(x.id)}" ${x.id === d.id ? 'aria-current="page"' : ""}>${esc(x.name)}</a></li>`).join("")}</ul>
@@ -1364,7 +1355,6 @@
       announce(`問い${QN[n]}を「${b.dataset.v}」にしました。取り消すには「問い${QN[n]}の${b.dataset.v}を取り消す」を押してください`);
     }));
     app.querySelectorAll("[data-qundo]").forEach((b) => (b.onclick = () => { const n = b.dataset.qundo; delete store.d.qStatus[n]; store.save(); rerender(`[data-qset="${n}"]`); announce(`問い${QN[n]}を元の状態に戻しました`); }));
-    app.querySelectorAll("[data-after]").forEach((b) => (b.onclick = () => afterglowForm(b.dataset.after)));
     app.querySelectorAll("[data-vp]").forEach((r) => { r.onmousemove = (e) => showTip(r.dataset.tip, e); r.onmouseleave = hideTip; });
     const rf = $("#revFilter");
     if (rf) rf.onchange = (e) => { const fd = new FormData(rf); st.revQ = +fd.get("q"); st.revWho = fd.get("who"); renderDetail("reflection", { at: "" }); app.querySelector(`#revFilter [name="${e.target.name}"]`)?.focus(); announce(`見方を絞り込みました`); };
@@ -1384,14 +1374,12 @@
       (app.querySelector(`#h-${sid} summary`) || app.querySelector(`#hrow-${sid} a`))?.focus();
       announce(`受診・対応の確認を記録しました（${sid}・状態：${fd.get("status")}）`);
     }));
-    const ex = app.querySelector('#evtForm [name="expression"]');
-    if (ex) ex.oninput = () => { const w = expressionWarning(ex.value); const el = $("#exprWarn"); if (el.textContent !== w) el.textContent = w; };
     const mf = $("#misForm");
     if (mf) mf.onsubmit = (e) => {
       e.preventDefault();
       const fd = new FormData(mf), ms = (store.d.misreadings ||= []);
       ms.push({ id: `MR${ms.length + 1}`, ...Object.fromEntries(["basis", "basisText", "reaction", "date", "who", "changed", "reengage"].map((k) => [k, String(fd.get(k) || "").trim()])), at: new Date().toISOString() });
-      store.save(); rerender("#misread"); announce("読み違いと関わり直しを記録しました");
+      store.save(); rerender("#misread"); announce("思っていたことと違ったことを記録しました");
     };
     const keep = (k, f2, fields, focusSel, msg, extra = {}) => {
       const fd = new FormData(f2);
@@ -1413,8 +1401,8 @@
       const fd = new FormData(pf), q = store.d.personQs.find((x) => x.id === pf.dataset.pq);
       const what = fd.get("what"), why = String(fd.get("why") || "").trim();
       const prev = q.status;
-      Object.assign(q, { status: fd.get("status"), expressed: String(fd.get("expressed") || "").trim(), text: String(fd.get("text")).trim() });
-      if (what || prev !== q.status) (q.history ||= []).push({ at: new Date().toISOString(), what: what ? `${what}を変えた` : `状態を「${q.status}」にした`, why });
+      const n = window.TOMONI.applyChanges(q, { status: fd.get("status"), expressed: String(fd.get("expressed") || "").trim(), text: String(fd.get("text")).trim() }, what ? `${what}を変えた` : prev !== fd.get("status") ? `状態を「${fd.get("status")}」にした` : "直した", why);
+      if (!n && what) (q.history ||= []).push({ at: new Date().toISOString(), what: `${what}を変えた`, why });
       store.save(); rerender(`#pq-${q.id}`); announce(`${q.id}を保存しました`);
     }));
     app.querySelectorAll(".sp-form").forEach((sf) => (sf.onsubmit = (e) => {
@@ -1423,17 +1411,6 @@
       (store.d.startPoints ||= {})[id] = { ...Object.fromEntries([...START_FIELDS.map((x) => x[0]), "flag"].map((k) => [k, String(fd.get(k) || "").trim()])), at: new Date().toISOString() };
       store.save(); rerender(`#pq-${id}`); announce(`${id}の出発点を保存しました`);
     }));
-    const f = $("#evtForm");
-    if (f) f.onsubmit = (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      store.d.events.push({
-        id: `E${store.d.events.length + 1}`, date: fd.get("date"), change: fd.get("change"),
-        expression: fd.get("expression"), words: (fd.get("words") || "").trim(), hesitation: (fd.get("hesitation") || "").trim(),
-        stopKind: fd.get("stopKind") || "", stopped: STOP_STOPS.includes(fd.get("stopKind")), plan: "P1", at: new Date().toISOString(),
-      });
-      store.save(); rerender("#evtForm button"); announce("日常で試したことを記録しました");
-    };
   }
 
   function personReactionsHtml() {
@@ -1441,24 +1418,7 @@
     if (!rs.length) return '<div class="empty">まだ回答がありません。「いまは みない／こたえない」も回答として尊重します。</div>';
     return rs.map(([id, r]) => `<div><span class="chip" role="button" tabindex="0" data-ref-type="scene" data-ref-id="${id}">${esc(refText({ type: "scene", id }))}</span> 本人: <b>${esc(r.value)}</b>
       <span class="note">${esc(fmtDate(r.at.slice(0, 10)))}・手伝った人 ${esc(r.helper || "なし")}・方法 ${esc(r.method || "—")}</span></div>`).join("") +
-      '<p class="note">本人の回答は、試行や研究記録への同意の代わりにはしません（FR-10.5）。</p>';
-  }
-  function afterglowForm(id) {
-    const e = store.d.events.find((x) => x.id === id);
-    pushDrawer(`余韻 ${id}`, () => afterglowForm(id), `
-      <h3>その後の様子と余韻を書き足す（${fmtDate(e.date)}・${esc(id)}）</h3>
-      <p class="note">本人のその後の表現と、支援者自身の余韻を分けて書きます。支援者の余韻を、本人の感覚の証拠として扱いません。</p>
-      <form class="evt" id="afterForm">
-        <label>その後、本人が表したこと・生活に見られたこと（表情、身体の緊張、近づく・離れる、選んだこと、食事・睡眠の様子）<textarea name="afterPerson" rows="3"></textarea></label>
-        <label>支援者自身に残ったこと（驚き・安心・戸惑い・違和感）<textarea name="afterSupporter" rows="3"></textarea></label>
-        <button class="btn primary">保存する</button>
-      </form>`);
-    $("#afterForm").onsubmit = (ev) => {
-      ev.preventDefault();
-      const f = new FormData(ev.target);
-      e.afterPerson = f.get("afterPerson"); e.afterSupporter = f.get("afterSupporter");
-      store.save(); closeDrawer(); render(); announce("余韻を書き足しました");
-    };
+      '<p class="note">本人の回答は、試行や研究記録への同意の代わりにはしません。</p>';
   }
 
   function awarenessHtml() { return awarenessFull(dashCtx(), {}); }
@@ -1832,7 +1792,7 @@
     }));
     const CAUSE_RE = /原因|せいで|のせい|引き起こ|ために.{0,6}なった/;
     box.querySelectorAll("form[data-relform] [name=desc]").forEach((inp) => (inp.oninput = () => {
-      inp.closest("form").querySelector(".cause-warn").textContent = CAUSE_RE.test(inp.value) ? "因果を言い切る言葉が入っています。関係の線は因果を意味しません。「〜の後に」「〜と時期が重なる」などの書き方も考えてみてください（FR-3.4.4）。" : "";
+      inp.closest("form").querySelector(".cause-warn").textContent = CAUSE_RE.test(inp.value) ? "因果を言い切る言葉が入っています。関係の線は因果を意味しません。「〜の後に」「〜と時期が重なる」などの書き方も考えてみてください。" : "";
     }));
     box.querySelectorAll("form[data-relform]").forEach((f) => (f.onsubmit = (e) => {
       e.preventDefault();
@@ -1932,7 +1892,7 @@
           ${qs.length ? `<h5>関連する問い</h5>${qs.map((n) => `<button class="btn small" data-focusq="${n}">問い${["", "①", "②", "③"][n]}で強調</button>`).join(" ")}` : ""}
           <h5>原典</h5>
           <button class="btn small" data-raw="${s.rawId}">原記録 ${s.rawId} の全文を${st.v2Raw === s.id ? "閉じる" : "表示"}</button>
-          ${st.v2Raw === s.id ? `<div class="rawtext" style="margin-top:6px">${esc(rawById[s.rawId]?.text)}</div><p class="note">閲覧範囲（全文／抜粋／記録IDのみ）は未決事項 U-3。</p>` : ""}
+          ${st.v2Raw === s.id ? `<div class="rawtext" style="margin-top:6px">${esc(rawById[s.rawId]?.text)}</div><p class="note">閲覧範囲（全文／抜粋／記録IDのみ）はまだ決まっていません。</p>` : ""}
         </div>`;
     }
     return `<article class="${cls}" id="card-${s.id}" data-id="${s.id}" data-date="${s.date}">
@@ -1954,6 +1914,7 @@
         <span class="badge cand">原記録由来・${esc(s.status)}</span>
         <span class="badge ${ms.some((m) => m.role === "本人") ? "ok" : ""}">大切さの印: ${ms.length ? ms.map((m) => esc(m.role)).join("・") : "未評価"}</span>
         ${store.d.personReactions?.[s.id] ? `<span class="badge ok">本人の反応: ${esc(store.d.personReactions[s.id].value)}</span>` : ""}
+        ${store.d.reviewFlags?.[s.id] ? `<a class="badge stop" href="#/p/${PID}/list?at=flags">本人が「ちがう」：${esc(store.d.reviewFlags[s.id].status)}</a>` : ""}
         <span style="flex:1"></span>
         <button class="btn small" data-mark="${s.id}">${ms.some((m) => m.role === role()) ? "印を取り消す" : "大切だと思う"}</button>
         <button class="btn small" data-v1="${s.id}" title="V1 全体概要版でこの出来事の位置を見る">V1で位置 ↑</button>
@@ -1971,8 +1932,7 @@
       <div class="v2-place">1.5回目の実践の出来事（このブラウザで記録した試作データ）</div>
       <p class="v2-sum">変更: ${esc(e.change)}</p>
       <blockquote class="v2-voice">${esc(e.expression)}<span class="note">本人が表したこと（記録者による原文記述）</span></blockquote>
-      ${e.afterPerson ? `<div class="note">余韻（本人のその後）: ${esc(e.afterPerson)}</div>` : ""}
-      ${e.afterSupporter ? `<div class="note">余韻（支援者自身）: ${esc(e.afterSupporter)}</div>` : ""}
+      ${followupsOf(e).map((f) => `${f.person ? `<div class="note">そのあとの本人の様子${f.date ? `（${fmtDate(f.date)}）` : ""}: ${esc(f.person)}</div>` : ""}${f.self ? `<div class="note">自分に残ったこと: ${esc(f.self)}</div>` : ""}`).join("")}
     </article>`;
   }
 
@@ -2172,6 +2132,8 @@
   const extraRoutes = {};
   function render(keepDrawer) {
     const { path, params } = route();
+    // the 本人 role only reaches the 本人向け screen (role and display mode are separate)
+    if (role() === "本人" && path !== `#/p/${PID}/v3`) { location.replace(`#/p/${PID}/v3`); return; }
     if (!keepDrawer) hideTipNow();
     document.body.dataset.view = "";
     const extra = Object.keys(extraRoutes).find((k) => path === k);
@@ -2221,6 +2183,7 @@
     $, esc, t, fmtDate, yearOf, clip, svg, role, announce, scrollBehavior,
     marksFor, toggleMark, questionRefs, questionScenes, parseRefs, refChip,
     renderTimeline, openScene, closeDrawer, stepperHtml, setRole,
+    events, followupsOf, detailHref, healthPending, expressionWarning, recordTypeOf, renderDashboard, cycleState, PHASES, KEY,
     crumbs: () => crumbs, app: () => app,
     route: (path, view, title, fn) => { extraRoutes[path] = { view, title, render: fn }; },
     rerender: (keep) => render(keep),
