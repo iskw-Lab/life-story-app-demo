@@ -10,3 +10,7 @@ doc/
 
 # Office lock files
 ~$*
+
+# Question-generation runs (scripts/generate_questions.py); runs/*/private holds the mask table
+runs/
+.venv/

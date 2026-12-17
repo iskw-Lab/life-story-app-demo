@@ -1,0 +1,32 @@
+{
+  "description": "S0m のマスクに使う事例ごとの名簿（masking.json の procedure: dictionary）。シード P001 は架空事例なので、名簿もリポジトリに置く。実在の事例の名簿はリポジトリに入れず、手元だけに置くこと（NFR-S9）。",
+  "person": "P001",
+  "people": [
+    {"name": "美和子", "role": "母", "placeholder": "［母］"},
+    {"name": "正雄", "role": "父", "placeholder": "［父］"},
+    {"name": "由紀", "role": "姉", "placeholder": "［姉］"},
+    {"name": "佐伯", "role": "保健師", "placeholder": "［職員A］"},
+    {"name": "森", "role": "医師", "placeholder": "［医師A］", "context_only": true},
+    {"name": "小野", "role": "相談員・児童福祉司", "placeholder": "［職員B］"},
+    {"name": "藤井", "role": "保育士", "placeholder": "［職員C］"},
+    {"name": "長谷川", "role": "担任", "placeholder": "［教師A］"},
+    {"name": "岡田", "role": "担任", "placeholder": "［教師B］"},
+    {"name": "中村", "role": "補助担当教員", "placeholder": "［教師C］"},
+    {"name": "田辺", "role": "支援員", "placeholder": "［職員D］"},
+    {"name": "吉井", "role": "支援員", "placeholder": "［職員E］"},
+    {"name": "高橋", "role": "看護師", "placeholder": "［職員F］"},
+    {"name": "石井", "role": "担任", "placeholder": "［教師D］"},
+    {"name": "河合", "role": "相談員", "placeholder": "［職員G］"},
+    {"name": "三浦", "role": "支援員", "placeholder": "［職員H］"},
+    {"name": "山口", "role": "支援員", "placeholder": "［職員I］"},
+    {"name": "西田", "role": "支援員・相談員", "placeholder": "［職員J］"},
+    {"name": "片岡", "role": "支援員", "placeholder": "［職員K］"},
+    {"name": "新井", "role": "工房職員", "placeholder": "［職員L］"}
+  ],
+  "organizations": [
+    {"name": "ひだまり学園", "placeholder": "［施設A］"},
+    {"name": "あさひ生活園", "placeholder": "［施設B］"},
+    {"name": "こもれび園", "placeholder": "［施設C］"},
+    {"name": "つむぎ工房", "placeholder": "［事業所A］"}
+  ]
+}

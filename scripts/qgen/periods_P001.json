@@ -1,0 +1,12 @@
+{
+  "description": "アセスメントの時期の区切り（sheets.json の periods）。区切りは事例ごとに人が決める（FR-4.15, U-22）。ここではシードの生活の場（LIFE_PLACE）の変わり目から作った案を置く。label と place はマスク後の置換語で書く。",
+  "person": "P001",
+  "decided_by": "試作のための案（人による確認前）",
+  "periods": [
+    {"id": "P1", "label": "家庭で過ごした時期", "start_year": 1981, "end_year": 1989, "place": "家庭"},
+    {"id": "P2", "label": "［施設A］の時期", "start_year": 1990, "end_year": 1998, "place": "［施設A］"},
+    {"id": "P3", "label": "［施設B］の時期", "start_year": 1999, "end_year": 2007, "place": "［施設B］"},
+    {"id": "P4", "label": "［施設C］の時期（現在の前まで）", "start_year": 2008, "end_year": 2023, "place": "［施設C］"},
+    {"id": "current", "label": "現在（直近3年）", "start_year": 2024, "end_year": 2026, "place": "［施設C］"}
+  ]
+}
