@@ -12,6 +12,7 @@ The repository holds planning material, a data snapshot, the requirements, and a
 
 - `doc/…5カ年研究計画書（Ver.3）.docx`: the 5-year research plan for the **TOMONI study** (2026–2030). It is a joint project of 神奈川県立福祉機構, 東京大学先端研 and 静岡大学情報学部. The main research field is the 当事者参加型ケースカンファレンス held at 中井やまゆり園.
 - `doc/ライフヒストリー支援.pptx`: the concept deck for the life-history support system this app will implement.
+- `doc/当事者参加型ケースカンファレンス_進め方と評価シート.docx`: the operating and evaluation guide for the conference cycle. It covers the three evaluation sides (本人の暮らし／理解と支援／参画と実施条件), the timing, examples for the 4観点, analysis steps, and 様式A–F. Its worked example is fictional. Requirements 3.3 and appendix A.7 integrate it.
 - `data/TOMONI_study_CaseConferenceSupportSystemDB20261101.xlsx`: a static backend extracted from an earlier single-file HTML prototype (`ライフヒストリー_5名模擬ケース会議_入力済み可視化システム.html`, which is not in this repo). Editing the Excel does not sync back to that HTML.
 
 - `docs/requirements.md`: the requirements definition (MVP-focused) derived from the above. Treat it as the source of truth for scope, functional IDs (FR-x.y), design principles (P-1…P-9), and open issues (U-x). The top screen is a case-conference dashboard (F-0: home list → per-person dashboard that aggregates questions, reflections, practice results, and life story, with drill-down to raw records). The life-story UI is three linked views: V1 overview (3 layers 病気/生活/社会制度 with relation curves), V2 vertical-scroll detail, and V3 本人向け絵巻物.
