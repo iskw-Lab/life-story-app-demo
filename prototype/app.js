@@ -868,6 +868,7 @@
   const QN = ["", "①", "②", "③"];
   const DETAILS = [
     { id: "questions", name: "② 3つの問い" },
+    { id: "start", name: "出発点と確かめたいこと" },
     { id: "reflection", name: "③ 振り返り" },
     { id: "practice", name: "④ 日常で試したことを記録" },
     { id: "awareness", name: "⑤ 気づき・未確認" },
@@ -922,7 +923,8 @@
       <button class="btn small" data-qundo="${n}">${undo}</button>`;
   }
   function questionsFull(c) {
-    return c.qs.map((q) => {
+    const qg = window.QGEN;
+    return `<p class="lead-link"><a href="#/p/${PID}/qgen">問い生成の流れを開く</a> <span class="note">${qg ? `ライフヒストリー全体から作った AI の問い ${qg.questions.length}件（推定の候補）` : "まだ生成していません"}。下の3つは会議で使った模擬の問いです。</span></p>` + c.qs.map((q) => {
       const n = +q["問ID"];
       const refs = questionRefs(n);
       const stmts = M.statements.filter((x) => +x["問い番号"] === n);
@@ -969,6 +971,7 @@
         ${hyps.map((h, i) => `<div class="hyp"><b>H${i + 1}</b><span style="flex:1">${esc(h.replace(/^[①②③④⑤]/, ""))}</span><span class="badge">保留</span></div>`).join("")}
         <details><summary>補足を読む</summary><p>${esc(sum["F-uncertainty"]["内容"].split("。").slice(1).join("。"))}</p></details>
         <p class="note">仮説に合わなかったこと：${(store.d.misreadings || []).length}件 <a href="${detailHref("practice", "misread")}">読み違いと関わり直しを見る</a></p></section>
+      ${returnsHtml(hyps)}
       <div class="two-col" style="margin-top:10px" id="afterglow">
         <section class="box" aria-labelledby="rf3"><h2 class="box-h" id="rf3">その後の本人の様子（余韻）</h2>${evs.filter((e) => e.afterPerson).map((e) => `<div>${fmtDate(e.date)} ${esc(e.afterPerson)}</div>`).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
         <section class="box" aria-labelledby="rf4"><h2 class="box-h" id="rf4">支援者自身に残ったこと（余韻）</h2>${evs.filter((e) => e.afterSupporter).map((e) => `<div>${fmtDate(e.date)} ${esc(e.afterSupporter)}</div>`).join("") || '<div class="empty">まだ記録がありません</div>'}</section>
@@ -1021,6 +1024,110 @@
           <button class="btn primary" type="submit">記録する</button>
         </form></details></section>`;
   }
+  const STOP_KINDS = ["", "回答の見送り", "試行の拒否", "研究記録の停止希望", "苦痛による中止"];
+  const STOP_STOPS = ["試行の拒否", "研究記録の停止希望", "苦痛による中止"];
+  const VIEWPOINT_EXAMPLES = [
+    ["安心", "身体が楽に過ごせるか。情報が届き、先の見通しを持てるか。休む・離れる選択があるか。", "本人の表現、身体の様子、環境・情報提示の変更、利用可能な支援・医療記録"],
+    ["表現", "伝える手段が使えるか。「違う」「いや」「まだ」を受け止めてもらえるか。", "本人の言葉・身振り・作品、訂正の場面、絵巻物や記録の変更履歴"],
+    ["選択", "選べる機会があるか。実際の選択や拒否が尊重され、行動に反映されたか。", "提供した選択機会、本人が選んだこと、実現したこと、保留や中止への対応"],
+    ["拡大", "望む人・場所・活動・役割にアクセスできるか。頼れる先を選べるか。", "本人と作る関係図・資源マップ、頼れた場面、参加・離脱の自由と継続性"],
+  ];
+  const START_FIELDS = [
+    ["period", "基準となる期間", "例: 2026年10月の直近2週間", "input"],
+    ["sources", "資料の出典または記録ID", "例: 10-08, 10-05 の支援記録", "input"],
+    ["now", "今大切にしたいこと・安心できること・困っていること（本人が表したことをそのまま。周囲の推測には誰の解釈かを添える）", "", "textarea"],
+    ["past", "これまでの暮らしで手がかりになる出来事（本人と確認できたことと、未確認のこと）", "", "textarea"],
+    ["scene", "出発点となる具体的な場面と、変化を確かめる方法（いつ・どこで・何を見るか。数を使うなら定義・分母・期間）", "", "textarea"],
+    ["support", "参加と意思表明を支える工夫（本人に合う場所・時間・人・伝え方、休みたい・やめたいときの表現と応答）", "", "textarea"],
+    ["next", "次の確認日と担当", "例: 11/20 西田", "input"],
+  ];
+  function startFull() {
+    const pqs = store.d.personQs || [];
+    const active = pqs.filter((q) => q.status === "本人と選んだ");
+    const sp = store.d.startPoints || {};
+    return `
+      <p class="note">0回目に、本人と希望する関係者が持ち寄った材料から「本人と確かめたいこと」（個別の問い）を1〜3個選び、問いごとに出発点を残します（様式A、FR-1.5・FR-1.6）。AI の問いは支援者が考える材料で、<a href="#/p/${PID}/qgen">問い生成の流れ</a>で採用したものを候補にできます。</p>
+      ${active.length > 3 ? `<p class="field-warn" role="status">本人と選んだ問いが ${active.length} 個あります。1〜3個を目安に絞ると、本人と確かめやすくなります。</p>` : ""}
+      <section aria-labelledby="pq-h"><h2 class="sub-h" id="pq-h">本人と確かめたいこと（${pqs.length}件、本人と選んだもの ${active.length}件）</h2>
+        ${pqs.map((q) => {
+          const p = sp[q.id] || {};
+          return `<article class="qsec" id="pq-${q.id}" tabindex="-1" aria-labelledby="pqh-${q.id}">
+            <p class="q-kind">${esc(q.id)}・${esc(q.status)}・提案：${esc(q.proposer)}</p>
+            <h3 class="q-title" id="pqh-${q.id}">${esc(q.text)}</h3>
+            ${q.expressed ? `<p><b>本人の表し方：</b>${esc(q.expressed)}</p>` : ""}
+            ${p.flag ? `<p><span class="badge stop">${esc(p.flag)}</span> <span class="note">評価のための記録をそろえるために、必要な支援を遅らせません。</span></p>` : ""}
+            <details class="card-like"><summary>${esc(q.id)}の状態と変更を記録する</summary>
+              <form class="evt pq-form" data-pq="${q.id}">
+                <label>状態<select name="status">${["候補", "本人と選んだ", "終了"].map((v) => `<option ${q.status === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+                <label>本人がどう表したか（言葉・指さし・カードなどをそのまま）<input name="expressed" value="${esc(q.expressed || "")}"></label>
+                <label>問いの文<textarea name="text" rows="2">${esc(q.text)}</textarea></label>
+                <label>変えたこと（問い・観察する場面・記録の方法・確認の間隔）<select name="what"><option value="">変えていない</option>${["問い", "観察する場面", "記録の方法", "確認の間隔"].map((v) => `<option>${v}</option>`).join("")}</select></label>
+                <label>変えた理由と引き継ぐこと<input name="why"></label>
+                <button class="btn small" type="submit">${esc(q.id)}を保存する</button>
+              </form>
+              ${q.history?.length ? `<h4>変更の履歴</h4><ul>${q.history.map((h) => `<li>${fmtDate(h.at.slice(0, 10))} ${esc(h.what)}：${esc(h.why || "")}</li>`).join("")}</ul>` : ""}
+            </details>
+            <details class="card-like" id="sp-${q.id}"><summary>${esc(q.id)}の出発点を記録する（様式A）</summary>
+              <form class="evt sp-form" data-pq="${q.id}">
+                ${START_FIELDS.map(([k, label, ph, kind]) => kind === "input" ? `<label>${label}<input name="${k}" value="${esc(p[k] || "")}" placeholder="${esc(ph)}"></label>` : `<label>${label}<textarea name="${k}" rows="2">${esc(p[k] || "")}</textarea></label>`).join("")}
+                <label>出発点の記録が乏しいとき<select name="flag">${["", "比較困難", "遡及的な記録"].map((v) => `<option value="${v}" ${p.flag === v ? "selected" : ""}>${v || "該当しない"}</option>`).join("")}</select></label>
+                <button class="btn small primary" type="submit">${esc(q.id)}の出発点を保存する</button>
+              </form></details>
+          </article>`;
+        }).join("") || '<p class="empty">まだありません。下の欄から書き入れるか、問い生成の流れで採用した問いを候補にしてください。</p>'}
+      </section>
+      <details class="card-like"><summary>本人と確かめたいことを書き入れる（AI を使わない場合も同じ形）</summary>
+        <form class="evt" id="pqAddForm">
+          <label>問いの文<textarea name="text" rows="2" required></textarea></label>
+          <label>提案した人と立場<input name="proposer" required placeholder="例: 本人（カード）／姉／西田（支援員）"></label>
+          <label>本人がどう表したか<input name="expressed"></label>
+          <button class="btn" type="submit">書き入れる</button>
+        </form></details>
+      <h2 class="sub-h">4観点ごとの問いの例と根拠の例</h2>
+      <p class="note">本人への問いかけは、具体的な写真・場面・本人に合う言葉に置き換えます（進め方と評価シート）。</p>
+      <table class="plain"><thead><tr><th scope="col">観点</th><th scope="col">個別の問いの例</th><th scope="col">記録する根拠の例</th></tr></thead><tbody>
+        ${VIEWPOINT_EXAMPLES.map(([a, q, e]) => `<tr><th scope="row">${a}</th><td>${q}</td><td>${e}</td></tr>`).join("")}</tbody></table>`;
+  }
+  function conditionsHtml() {
+    const cs = store.d.conditions || [], vs = store.d.newViewpoints || [];
+    return `<section id="conditions" tabindex="-1" aria-labelledby="cdh"><h2 class="sub-h" id="cdh">参画と実施条件（${cs.length}件）</h2>
+      <p class="note">本人の訂正・拒否・保留がどう扱われたか、参加を支える工夫、本人と支援者の負担（確認すること自体の負担を含む）を残します（FR-9.10）。</p>
+      ${cs.map((x) => `<div class="evt-item"><b>${fmtDate(x.date)}</b>（${esc(x.who)}）<div>訂正・拒否・保留の扱い：${esc(x.handling)}</div>${x.support ? `<div>参加を支える工夫：${esc(x.support)}</div>` : ""}${x.burden ? `<div>負担：${esc(x.burden)}</div>` : ""}</div>`).join("") || '<div class="empty">まだ記録がありません。</div>'}
+      <details class="card-like"><summary>参画と実施条件を記録する</summary>
+        <form class="evt" id="condForm">
+          <label>日付<input type="date" name="date" required value="2026-11-08"></label>
+          <label>記録した人と立場<input name="who" required placeholder="例: 西田（支援員）"></label>
+          <label>本人の訂正・拒否・保留が、どう受け止められ、どう扱われたか<textarea name="handling" rows="2" required></textarea></label>
+          <label>参加を支える工夫は、どうだったか<textarea name="support" rows="2"></textarea></label>
+          <label>本人と支援者の負担（記録時間、確認すること自体の負担を含む）<textarea name="burden" rows="2"></textarea></label>
+          <button class="btn primary" type="submit">記録する</button>
+        </form></details></section>
+      <section id="newvp" tabindex="-1" aria-labelledby="nvh"><h2 class="sub-h" id="nvh">4観点に収まらない経験（新しい観点 ${vs.length}件）</h2>
+        ${vs.map((x) => `<div class="evt-item"><b>${esc(x.label)}</b>（${esc(x.who)}・${fmtDate(x.at.slice(0, 10))}）<div>${esc(x.content)}</div></div>`).join("") || '<div class="empty">まだありません。</div>'}
+        <details class="card-like"><summary>新しい観点を加える</summary>
+          <form class="evt" id="vpForm">
+            <label>見出し<input name="label" required placeholder="例: 何もしない時間の過ごし方"></label>
+            <label>内容と根拠（出来事ID・記録ID）<textarea name="content" rows="2" required></textarea></label>
+            <label>加えた人と立場<input name="who" required></label>
+            <button class="btn" type="submit">加える</button>
+          </form></details></section>`;
+  }
+  function returnsHtml(hyps) {
+    const rs = store.d.returns || [];
+    return `<section id="returns" tabindex="-1" aria-labelledby="rth"><h2 class="sub-h" id="rth">解釈を本人に戻す（${rs.length}件）</h2>
+      <p class="note">重要な解釈を、本人に届く形（写真・絵・やさしい言葉）で本人に戻し、本人の訂正・異議・未確認をそのまま残します（FR-10.8）。戻す文は支援者の下書きで、本人と確かめるまで確定しません。</p>
+      ${rs.map((x) => `<div class="evt-item"><b>${esc(x.hyp)}</b>（${fmtDate(x.date)}・${esc(x.who)}）<div>戻した言葉（下書き）：${esc(x.easy)}</div><div>本人の応答：<span class="badge">${esc(x.response)}</span>${x.detail ? ` ${esc(x.detail)}` : ""}</div></div>`).join("") || '<div class="empty">まだ記録がありません。</div>'}
+      <details class="card-like"><summary>解釈を本人に戻した記録を書く</summary>
+        <form class="evt" id="retForm">
+          <label>戻した解釈<select name="hyp">${hyps.map((h, i) => `<option>仮説 H${i + 1}：${esc(clip(h.replace(/^[①②③④⑤]/, ""), 30))}</option>`).join("")}</select></label>
+          <label>戻した言葉（やさしい言葉の下書き）<textarea name="easy" rows="2" required placeholder="例: ゆうがた、まつ ときは、しゃしんちょうが あると いい？"></textarea></label>
+          <label>本人の応答<select name="response">${["そのとおり", "訂正", "異議", "未確認", "いまは こたえない"].map((v) => `<option>${v}</option>`).join("")}</select></label>
+          <label>本人が示した言葉や動き<input name="detail"></label>
+          <label>日付<input type="date" name="date" required value="2026-11-08"></label>
+          <label>手伝った人と立場<input name="who" required></label>
+          <button class="btn" type="submit">記録する</button>
+        </form></details></section>`;
+  }
   function practiceFull(c) {
     const { sum, evs } = c;
     return `
@@ -1032,12 +1139,13 @@
           <label>本人が表したこと（言葉・視線・身振りをそのまま）<textarea name="expression" rows="2" required placeholder="印象語ではなく、示した言葉や動きをそのまま" aria-describedby="exprWarn"></textarea></label>
           <p class="field-warn" id="exprWarn" role="status"></p>
           <label>本人の拒否・ためらいと、それへの応じ方（あれば）<textarea name="hesitation" rows="2" placeholder="例: 手を引っこめた → 誘うのをやめ、5分後にもう一度たずねた"></textarea></label>
-          <label><span><input type="checkbox" name="stopped"> 拒否・苦痛があり中止した</span></label>
+          <label>止めたこと・見送ったこと（あれば）<select name="stopKind" aria-describedby="stopNote">${STOP_KINDS.map((k) => `<option value="${k}">${k || "なし"}</option>`).join("")}</select></label>
+          <p class="note" id="stopNote">回答の見送りは未回答として残し、試行や研究記録を止めたことにはしません。どの場合も必要な支援は続けます（FR-8.5）。中止を失敗として数えません。</p>
           <button class="btn primary" type="submit">記録する</button>
         </form>
       </details>
       <h2 class="sub-h">これまでの記録（試した ${evs.filter((e) => !e.stopped).length}件 ／ 中止 ${evs.filter((e) => e.stopped).length}件）</h2>
-      ${evs.length ? evs.map((e) => `<div class="evt-item"><b>${fmtDate(e.date)}</b>（${esc(e.id)}） ${e.stopped ? '<span class="badge stop">中止</span>' : '<span class="badge">試した</span>'}
+      ${evs.length ? evs.map((e) => `<div class="evt-item"><b>${fmtDate(e.date)}</b>（${esc(e.id)}） ${e.stopped ? `<span class="badge stop">${esc(e.stopKind || "中止")}</span>` : e.stopKind ? `<span class="badge">${esc(e.stopKind)}</span>` : '<span class="badge">試した</span>'}
           <div>変えたこと: ${esc(e.change)}</div>${e.words ? `<div>かけた言葉: ${esc(e.words)}</div>` : ""}<div>本人が表したこと: ${esc(e.expression)}</div>${e.hesitation ? `<div>拒否・ためらいと応じ方: ${esc(e.hesitation)}</div>` : ""}
           ${e.afterPerson || e.afterSupporter ? "" : `<button class="btn small" data-after="${e.id}">${fmtDate(e.date)} の実践に余韻を書き足す</button>`}</div>`).join("") : '<div class="empty">まだ記録がありません。上の欄から記録できます。</div>'}
       <h2 class="sub-h">いま試している計画</h2>
@@ -1052,9 +1160,10 @@
       <h2 class="sub-h">4観点 はじめ → いま <span class="badge">スコアなし</span></h2>
       <table class="plain"><thead><tr><th scope="col">観点</th><th scope="col">はじめ</th><th scope="col">いま</th><th scope="col">根拠・未確認</th></tr></thead><tbody>
         ${["安心", "表現", "選択", "拡大"].map((a) => `<tr><th scope="row">${a}</th><td class="muted">未記録</td><td class="muted">振り返りの会議で記入</td><td class="muted">—</td></tr>`).join("")}
-        <tr><th scope="row">その他の大切な変化</th><td class="muted" colspan="3">例：誘いを断れたか・途中で休めたか・何もしない日にも周りとの関係と居場所が続いたか</td></tr>
+        <tr><th scope="row">その他の大切な変化</th><td class="muted" colspan="3">例：誘いを断れたか・途中で休めたか・何もしない日にも周りとの関係と居場所が続いたか。拡大では、本人が望まない広がりも書く</td></tr>
       </tbody></table>
-      <details><summary>観察するときの手がかり（模擬）</summary><p>${esc(sum["F-indicator"]["内容"])}</p></details>`;
+      <details><summary>観察するときの手がかり（模擬）</summary><p>${esc(sum["F-indicator"]["内容"])}</p></details>
+      ${conditionsHtml()}`;
   }
   const LIST_GUIDE = {
     health: `<p class="note">原因は断定しません。ただし「原因が分からない」ことは、確かめない理由にしません（P-11）。</p>`,
@@ -1186,7 +1295,7 @@
       </section>
 
       <section class="panel q-strip" aria-labelledby="t-questions">
-        <div class="tile-h"><h2 id="t-questions">② 3つの問い</h2><span class="badge mock">模擬</span><a class="more" href="${detailHref("questions")}">3つの問いを詳しく見る →</a></div>
+        <div class="tile-h"><h2 id="t-questions">② 3つの問い</h2><span class="badge mock">模擬</span><a class="more no-print" href="#/p/${PID}/qgen">問い生成の流れ →</a><a class="more no-print" href="${detailHref("start")}">出発点と確かめたいこと →</a><a class="more" href="${detailHref("questions")}">3つの問いを詳しく見る →</a></div>
         <div class="q-row">
           ${c.qs.map((q) => {
             const n = +q["問ID"];
@@ -1226,7 +1335,7 @@
     const d = DETAILS.find((x) => x.id === kind) || DETAILS[0];
     crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › ${esc(d.name)}`;
     const c = dashCtx();
-    const body = { questions: () => questionsFull(c), reflection: () => reflectionFull(c, params), practice: () => practiceFull(c), awareness: () => awarenessFull(c, params), health: () => healthFull(params), next: () => nextFull() }[d.id]();
+    const body = { start: () => startFull(), questions: () => questionsFull(c), reflection: () => reflectionFull(c, params), practice: () => practiceFull(c), awareness: () => awarenessFull(c, params), health: () => healthFull(params), next: () => nextFull() }[d.id]();
     app.innerHTML = `
       <div class="detail-page">
         <div class="dash-head compact">
@@ -1284,6 +1393,36 @@
       ms.push({ id: `MR${ms.length + 1}`, ...Object.fromEntries(["basis", "basisText", "reaction", "date", "who", "changed", "reengage"].map((k) => [k, String(fd.get(k) || "").trim()])), at: new Date().toISOString() });
       store.save(); rerender("#misread"); announce("読み違いと関わり直しを記録しました");
     };
+    const keep = (k, f2, fields, focusSel, msg, extra = {}) => {
+      const fd = new FormData(f2);
+      (store.d[k] ||= []).push({ ...Object.fromEntries(fields.map((x) => [x, String(fd.get(x) || "").trim()])), ...extra, at: new Date().toISOString() });
+      store.save(); rerender(focusSel); announce(msg);
+    };
+    const cf = $("#condForm"); if (cf) cf.onsubmit = (e) => { e.preventDefault(); keep("conditions", cf, ["date", "who", "handling", "support", "burden"], "#conditions", "参画と実施条件を記録しました"); };
+    const vf = $("#vpForm"); if (vf) vf.onsubmit = (e) => { e.preventDefault(); keep("newViewpoints", vf, ["label", "content", "who"], "#newvp", "新しい観点を加えました"); };
+    const rtf = $("#retForm"); if (rtf) rtf.onsubmit = (e) => { e.preventDefault(); keep("returns", rtf, ["hyp", "easy", "response", "detail", "date", "who"], "#returns", "解釈を本人に戻した記録を書きました"); };
+    const pa = $("#pqAddForm"); if (pa) pa.onsubmit = (e) => {
+      e.preventDefault();
+      const fd = new FormData(pa), pqs = (store.d.personQs ||= []);
+      const id = `Q${pqs.length + 1}`;
+      pqs.push({ id, text: String(fd.get("text")).trim(), proposer: String(fd.get("proposer")).trim(), expressed: String(fd.get("expressed") || "").trim(), status: "候補", history: [{ at: new Date().toISOString(), what: "書き入れた", why: "" }] });
+      store.save(); rerender(`#pq-${id}`); announce(`本人と確かめたいこと ${id} を書き入れました`);
+    };
+    app.querySelectorAll(".pq-form").forEach((pf) => (pf.onsubmit = (e) => {
+      e.preventDefault();
+      const fd = new FormData(pf), q = store.d.personQs.find((x) => x.id === pf.dataset.pq);
+      const what = fd.get("what"), why = String(fd.get("why") || "").trim();
+      const prev = q.status;
+      Object.assign(q, { status: fd.get("status"), expressed: String(fd.get("expressed") || "").trim(), text: String(fd.get("text")).trim() });
+      if (what || prev !== q.status) (q.history ||= []).push({ at: new Date().toISOString(), what: what ? `${what}を変えた` : `状態を「${q.status}」にした`, why });
+      store.save(); rerender(`#pq-${q.id}`); announce(`${q.id}を保存しました`);
+    }));
+    app.querySelectorAll(".sp-form").forEach((sf) => (sf.onsubmit = (e) => {
+      e.preventDefault();
+      const fd = new FormData(sf), id = sf.dataset.pq;
+      (store.d.startPoints ||= {})[id] = { ...Object.fromEntries([...START_FIELDS.map((x) => x[0]), "flag"].map((k) => [k, String(fd.get(k) || "").trim()])), at: new Date().toISOString() };
+      store.save(); rerender(`#pq-${id}`); announce(`${id}の出発点を保存しました`);
+    }));
     const f = $("#evtForm");
     if (f) f.onsubmit = (e) => {
       e.preventDefault();
@@ -1291,7 +1430,7 @@
       store.d.events.push({
         id: `E${store.d.events.length + 1}`, date: fd.get("date"), change: fd.get("change"),
         expression: fd.get("expression"), words: (fd.get("words") || "").trim(), hesitation: (fd.get("hesitation") || "").trim(),
-        stopped: !!fd.get("stopped"), plan: "P1", at: new Date().toISOString(),
+        stopKind: fd.get("stopKind") || "", stopped: STOP_STOPS.includes(fd.get("stopKind")), plan: "P1", at: new Date().toISOString(),
       });
       store.save(); rerender("#evtForm button"); announce("日常で試したことを記録しました");
     };

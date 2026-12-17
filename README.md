@@ -11,6 +11,8 @@
 |---|---|
 | `prototype/` | デモ本体（HTML/CSS/JS、ビルド不要）。GitHub Pages で公開 |
 | `scripts/build_seed.py` | `data/` の xlsx から `prototype/data/seed.js` を生成（`pip install openpyxl`） |
+| `scripts/generate_questions.py` | 問い生成（S0〜S11）を実行し、`prototype/data/qgen.js` を生成（`pip install anthropic`、`ANTHROPIC_API_KEY`）。仕様は `reference/` |
+| `reference/` | 問い生成の仕様書と定義の正本（JSON） |
 | `data/` | シーズデータ（架空） |
 | `docs/requirements.md` | 要件定義書 |
 | `docs/a11y-report.md` | アクセシビリティ確認レポート |
