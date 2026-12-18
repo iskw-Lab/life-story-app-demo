@@ -399,7 +399,7 @@
     { id: "plan", name: "⑤ 支援を変えた場合を考える" },
     { id: "close", name: "⑥ おわりに" },
   ];
-  const KINDS = ["本人の表現", "観察事実", "解釈", "本人の意思の仮説", "提案", "質問"];
+  const KINDS = ["本人の表現", "観察事実", "解釈", "本人の意思についての推測", "提案", "質問"];
   const mt = { step: "consent", q: 1 };
   const info = M.info;
   const participants = () => M.participants.map((p, i) => ({ id: p["参加者ID"], name: p["氏名"], role: p["役割・関係"], view: p["議論上の視点"], color: T.PART_COLORS[i] }));
@@ -415,7 +415,7 @@
 
   function renderMeeting(params = {}, _keep, focusSel) {
     const app = T.app();
-    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › ケース会議`;
+    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ケース会議`;
     if (params.step === "whatif") params.step = "plan"; // merged into 支援を変えた場合を考える
     if (params.step && STEPS.some((x) => x.id === params.step)) mt.step = params.step;
     const ps = participants();
@@ -448,8 +448,8 @@
           ${voices.length ? `<p><b>本人の表現（候補・要確認）:</b> ${voices.map((q) => `「${esc(q.text)}」`).join(" ")}</p>` : ""}
         </div>
         <h3>ライフストーリーで見る</h3>
-        <div class="viz mini-viz" id="meetMini" role="img" aria-label="ライフストーリー全体概要の縮小図。詳しくは下のリンクから全体概要版または詳細版を開いてください。"></div>
-        <p><a class="btn" href="#/p/${PID}/v1?sel=${sc.id}">全体概要（V1）で見る</a> <a class="btn" href="#/p/${PID}/v2?focus=${sc.id}">詳細版（V2）で見る</a> <a class="btn" href="#/p/${PID}/v3">本人と一緒に絵巻物（V3）を見る</a></p>`;
+        <div class="viz mini-viz" id="meetMini" role="img" aria-label="ライフストーリー全体図の縮小図。詳しくは下のリンクからライフストーリー全体図またはライフストーリー詳細を開いてください。"></div>
+        <p><a class="btn" href="#/p/${PID}/v1?sel=${sc.id}">ライフストーリー全体図で見る</a> <a class="btn" href="#/p/${PID}/v2?focus=${sc.id}">ライフストーリー詳細で見る</a> <a class="btn" href="#/p/${PID}/v3">本人と見る</a></p>`;
     } else if (mt.step === "questions") {
       const q = M.questions.find((x) => +x["問ID"] === mt.q);
       const list = M.statements.filter((s) => +s["問い番号"] === mt.q);
@@ -470,7 +470,7 @@
           </div>
           <label>内容<textarea name="text" rows="3" required></textarea></label>
           <label>根拠・未確認事項（例: 原記録10-08／C1008／U1008_01）<input name="ref" value="原記録${esc(info["原記録ID"])}／${esc(info["場面ID"])}"></label>
-          <p class="note">「本人の表現」には本人が示した言葉・動きをそのまま書きます。周囲の推測は「解釈」「本人の意思の仮説」に分けます。</p>
+          <p class="note">「本人の表現」には本人が示した言葉・動きをそのまま書きます。周囲の推測は「解釈」「本人の意思についての推測」に分けます。</p>
           <p id="stmtErr" class="form-error" role="alert" hidden></p>
           <button class="btn primary" type="submit">加える</button>
         </form>`;
@@ -503,7 +503,7 @@
       const gist = (t) => T.clip(String(t).replace(/^【[^】]*】/, "").split("。")[0] + "。", 46);
       panel = `
         <h2>⑤ 支援を変えた場合を考える</h2>
-        <p class="note">今のまま続けた場合と、支援を変えた場合を並べて考えます。どれも仮説で、まだ確かめていません。</p>
+        <p class="note">今のまま続けた場合と、支援を変えた場合を並べて考えます。どれも推測で、まだ確かめていません。</p>
         <form id="whatifForm" class="evt">
           <div class="whatif-row">${M.whatif.map((x) => `<section class="whatif" aria-labelledby="mw-${x["シナリオID"]}">
             <h3 id="mw-${x["シナリオID"]}">${esc(WP[x["シナリオID"]] || x["観点"])}</h3>
@@ -539,15 +539,13 @@
     } else {
       panel = `
         <h2>⑥ おわりに</h2>
-        <p>会議を終えると、次の内容がダッシュボードに反映されます。</p>
+        <p>この会議で残した内容は、次の場所で見られます。</p>
         <ul>
-          <li>加えた見方：${MT.statements.length}件</li>
-          <li>試行計画：${store.d.plans.length}件</li>
-          <li>整理・支援を変えた場合の編集：${Object.keys(MT.summary).length + Object.keys(MT.whatif).length}項目</li>
-          <li>休憩・中断の記録：${MT.log.length}件</li>
+          <li>試行計画 ${store.d.plans.length}件、参加と記録の意思：「P001 の今」とダッシュボード</li>
+          <li>加えた見方 ${MT.statements.length}件、整理・支援を変えた場合の編集 ${Object.keys(MT.summary).length + Object.keys(MT.whatif).length}項目、休憩・中断の記録 ${MT.log.length}件：この会議の画面</li>
         </ul>
-        <p class="note">本人にわかる形でのまとめの共有（V3・様式E）と、次回の確認日の設定を忘れずに。</p>
-        <button class="btn primary big" id="closeMeeting">会議を終えてダッシュボードへ</button>`;
+        <p class="note">本人にわかる形でのまとめの共有（本人と見る・様式E）と、次回の確認日の設定を忘れずに。</p>
+        <button class="btn primary big" id="closeMeeting">会議を終えて「P001 の今」へ</button>`;
     }
 
     const idx = STEPS.findIndex((x) => x.id === mt.step);
@@ -622,9 +620,9 @@
       const id = `P${store.d.plans.length + 2}`; // P1 is the mock plan from the seed meeting
       store.d.plans.push({ id, meeting: info["会議ID"], change: `${fd.get("from")} → ${fd.get("to")}`, owner: fd.get("owner"), scene: fd.get("scene"),
         when: fd.get("when"), nextCheck: fd.get("nextCheck"), from: fd.get("from"), to: fd.get("to"), q: T.curQ?.()?.id || "", observe: fd.get("observe"), stop: fd.get("stop"), consent: fd.get("consent"), at: new Date().toISOString() });
-      save(`試行計画 ${id} を登録しました。ダッシュボードの実践結果に表示されます`, "#planForm button");
+      save(`試行計画 ${id} を登録しました。「P001 の今」とダッシュボードに表示されます`, "#planForm button");
     });
-    $("#closeMeeting") && ($("#closeMeeting").onclick = () => { logEvent("会議終了"); document.body.classList.remove("presenting"); location.hash = `#/p/${PID}`; T.announce("会議を終えました。ダッシュボードに反映しました"); });
+    $("#closeMeeting") && ($("#closeMeeting").onclick = () => { logEvent("会議終了"); document.body.classList.remove("presenting"); location.hash = `#/p/${PID}`; T.announce("会議を終えました"); });
     if (focusSel) app.querySelector(focusSel)?.focus();
     else if (params.step) $("#meetPanel h2")?.setAttribute("tabindex", "-1"), $("#meetPanel h2")?.focus();
   }

@@ -264,7 +264,7 @@
   $("#drawerClose").onclick = closeDrawer;
   function renderDrawerCrumbs() {
     const nav = $("#drawerCrumbs");
-    const here = location.hash.includes("/v1") ? "V1 全体概要版" : location.hash.includes("/p/") ? "ダッシュボード" : "ホーム";
+    const here = location.hash.includes("/v1") ? "ライフストーリー全体図" : location.hash.includes("/p/") ? PID : "ホーム";
     nav.innerHTML = [`<span>${here}</span>`]
       .concat(drawerStack.map((c, i) => (i === drawerStack.length - 1 ? `<b aria-current="page">${esc(c.label)}</b>` : `<a href="#" data-i="${i}">${esc(c.label)}</a>`)))
       .join(" › ");
@@ -327,8 +327,8 @@
       <h4>記述ユニットと自動抽出候補（${units.length}）</h4>${unitsHtml}
       <h4>関係</h4>${relHtml}
       <h4>原典</h4><button class="btn" id="rawBtn">原記録 ${s.rawId} の全文を開く</button>
-      <button class="btn" id="v1Btn">V1 で位置を見る</button>
-      <button class="btn" id="v2Btn">V2 詳細版で開く</button>`;
+      <button class="btn" id="v1Btn">全体図で位置を見る</button>
+      <button class="btn" id="v2Btn">ライフストーリー詳細で開く</button>`;
     pushDrawer(`${s.id}`, () => openScene(id, [], hlUnit), html);
     if (hlUnit) document.getElementById("u-" + hlUnit)?.scrollIntoView({ block: "center" });
     $("#rawBtn").onclick = () => openRaw(s.rawId, [], hlUnit);
@@ -408,7 +408,7 @@
     const nodeById = by(nodes, "id");
 
     const root = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: compact ? "img" : "group",
-      "aria-label": compact ? "ライフストーリー全体概要の縮小図（病気・生活・社会制度の3レイヤ）" : "ライフストーリー全体概要（病気・生活・社会制度の3レイヤ）。出来事ごとにボタンがあり、Tab で順に移動できます。同じ内容は詳細版（V2）でも読めます" }, host);
+      "aria-label": compact ? "ライフストーリー全体図の縮小図（病気・生活・社会制度の3レイヤ）" : "ライフストーリー全体図（病気・生活・社会制度の3レイヤ）。出来事ごとにボタンがあり、Tab で順に移動できます。同じ内容はライフストーリー詳細でも読めます" }, host);
 
     // lanes
     for (const L of LAYERS) {
@@ -749,16 +749,7 @@
   const app = $("#app");
   const crumbs = $("#crumbs");
 
-  // ---------- plain-language state of the cycle ----------
-  const PHASE_PLAIN = { "0回目": "生育史を振り返る段階", "1回目": "会議で一緒に味わう段階", "1.5回目": "日常で試す段階", "2回目": "振り返って支援を見直す段階", "まとめ": "まとめる段階", "追跡": "その後を確かめる段階" };
-  function cycleState() {
-    // seed: 0回目・1回目（模擬会議 M-C1008-01）は済み。今は日常で試す段階
-    return { done: ["0回目", "1回目"], now: "1.5回目" };
-  }
-  function stepperHtml() {
-    const c = cycleState();
-    return `<div class="stepper" aria-label="循環の進み具合">${PHASES.map((p) => `<span class="step ${c.done.includes(p) ? "done" : p === c.now ? "now" : ""}"${p === c.now ? ' aria-current="step"' : ""}><i aria-hidden="true"></i>${p}</span>`).join("")}</div>`;
-  }
+
   const pendingCands = () => S.candidates.filter((c) => /要確認|未検証/.test(c.status || "要確認")).length;
   const pendingAfterglow = () => events().filter((e) => !followupsOf(e).length).length;
 
@@ -791,6 +782,8 @@
 
   // ---------- 次にすること: one set per task (すること／担当／確認日／状態) ----------
   const TASK_STATUS = ["未着手", "進行中", "済"];
+  // plans made on the case screens keep from/to; older plans keep only the change text
+  const planText = (pl) => pl.change || [pl.from, pl.to].filter(Boolean).join(" → ");
   function tasks() {
     const sum = by(M.summary, "項目ID");
     const items = (sum["F-nextAction"]["内容"].match(/[①②③④⑤]([^①②③④⑤]+?)(?=\s*[①②③④⑤]|。|$)/g) || []).map((x) => x.replace(/^[①②③④⑤]/, "").trim());
@@ -800,7 +793,14 @@
     if (hp) list.unshift({ id: "health", text: `身体サインの受診・対応を確かめる（${hp}件）`, owner: "", href: detailHref("health") });
     list.push({ id: "next-meeting", text: "次の会議（振り返って支援を見直す回）の日を決める", owner: "", href: "" });
     for (const e of events().filter((x) => !followupsOf(x).length)) list.push({ id: `after-${e.id}`, text: `${fmtDate(e.date)} の記録（${e.id}）に、そのあとの様子を追記する`, owner: "", href: `#/p/${PID}/record?after=${e.id}` });
-    for (const pl of store.d.plans || []) list.push({ id: `plan-${pl.id}`, text: `試行計画 ${pl.id} を試す：${pl.change}`, owner: pl.owner || "", date: pl.afterglowDate || "", href: detailHref("practice") });
+    for (const pl of (store.d.plans || []).filter((x) => !x.stopped)) list.push({ id: `plan-${pl.id}`, text: `試行計画 ${pl.id} を試して確かめる：${planText(pl)}`, owner: pl.owner || "", date: pl.nextCheck || pl.afterglowDate || "", href: `#/p/${PID}/list?at=pl-${pl.id}` });
+    for (const q of (store.d.personQs || []).filter((x) => x.status !== "終了" && x.decision !== "却下" && (x.owner || x.nextCheck))) list.push({ id: `q-${q.id}`, text: `問い ${q.id} を確かめる`, owner: q.owner || "", date: q.nextCheck || "", href: `#/p/${PID}/list?at=q-${q.id}` });
+    const cq = store.d.currentQ;
+    for (const kind of ["参加", "記録"]) if (cq && !(store.d.consents || []).some((c) => c.kind === kind && c.q === cq)) list.push({ id: `consent-${kind}-${cq}`, text: `本人の${kind}の意思を確かめる`, owner: "", href: `#/p/${PID}/guide?step=B1` });
+    const dr = cq && (store.d.dReviews || {})[cq];
+    if (dr && (dr.nextItem || dr.nextCheck || dr.handover)) list.push({ id: `review-${cq}`, text: `振り返りの次の確認：${dr.nextItem || "次に確かめること（未記入）"}`, owner: dr.handover || "", date: dr.nextCheck || "", href: `#/p/${PID}/guide?step=D4` });
+    const flags = Object.keys(store.d.reviewFlags || {}).filter((k) => !/本人と確認/.test(store.d.reviewFlags[k].status || ""));
+    if (flags.length) list.push({ id: "flags", text: `本人が「ちがう」とした記述 ${flags.length}件を本人と確かめる`, owner: "", href: `#/p/${PID}/list?at=flags` });
     const ov = store.d.tasks || {};
     return list.map((t) => ({ status: "未着手", date: "", ...t, ...(ov[t.id] || {}) }));
   }
@@ -836,26 +836,28 @@
   function renderHome() {
     if (role() === "本人") { location.replace(`#/p/${PID}/v3`); return; }
     crumbs.innerHTML = "ホーム";
-    const c = cycleState();
     const info = M.info;
+    // the stage comes from the same records as the case screen (flow.js)
+    const stage = window.TOMONI.stageNow(), next = tasks().find((t) => t.id === "next-meeting");
     app.innerHTML = `
       <h1 class="page-title">ホーム</h1>
       <h2 class="section-title">担当事例</h2>
       <div class="home-grid">
         <section class="card case-card" aria-labelledby="caseP001h">
           <h3 id="caseP001h">P001 <span class="badge mock">シード・架空</span></h3>
-          <p class="case-now"><span class="case-k">現在</span>${esc(PHASE_PLAIN[c.now])}</p>
+          <p class="case-now"><span class="case-k">いまの段階</span>${esc(window.TOMONI.stageName(stage))}</p>
           <p class="case-next"><span class="case-k">記録</span><a href="#/p/${PID}/record">今日のことを記録する</a></p>
-          ${stepperHtml()}
+          ${window.TOMONI.stagesHtml(stage)}
           <div class="case-btns">
             <a class="btn primary case-open" href="#/p/${PID}" aria-describedby="caseP001d">カンファレンスをする<span class="sr-only">（P001）</span></a>
             <a class="btn case-open" href="#/p/${PID}/overview" aria-describedby="caseP001o">全体を確認<span class="sr-only">（P001）</span></a>
           </div>
           <p class="note" id="caseP001d">カンファレンスをする：今の段階、今回の問い、試すことから順に進めます。</p>
-          <p class="note" id="caseP001o">全体を確認：ダッシュボードで、生活史、問い、振り返り、記録、気づき、次にすることを1ページで見渡せます（A4で印刷できます）。</p>
+          <p class="note" id="caseP001o">全体を確認：ダッシュボードで、ライフストーリー、問い、振り返り、記録、気づき、次にすることを1ページで見渡せます（A4で印刷できます）。</p>
           <details class="case-counts"><summary>件数の詳細</summary>
             <dl class="kv">
-              <dt>次の会議</dt><dd>未設定 <span class="muted">（目安：前回の会議から2〜4週後）</span></dd>
+              <dt>研究上の回</dt><dd>${esc(window.TOMONI.STAGES.find((s) => s.id === stage).phase)}</dd>
+              <dt>次の会議</dt><dd>${next?.date ? fmtDate(next.date) : '未設定 <span class="muted">（目安：前回の会議から2〜4週後）</span>'}</dd>
               <dt>そのあとの追記待ち</dt><dd>${pendingAfterglow()} 件</dd>
               <dt>中止・見送り</dt><dd>${events().filter((e) => e.stopped).length + (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開").length} 件</dd>
               <dt>意思確認の期限</dt><dd>未登録</dd>
@@ -864,8 +866,11 @@
           </details>
         </section>
       </div>
+      <h2 class="section-title">事例をまたいで</h2>
+      <div class="card"><a href="#/review">事例をまたいで方法を見直す</a>
+        <p class="note">四半期・年度末に、事例の共通点と違い、負担、改善を検討します（様式F）。${(() => { const r = (store.d.crossReviews || []).slice(-1)[0]; return r ? `前回：${esc(r.id)}（${esc(r.period || "対象期間 未記入")}）${r.nextCheck ? `・次回確認 ${fmtDate(r.nextCheck)}` : ""}` : "まだ見直していません。"; })()}</p></div>
       <h2 class="section-title">今後の予定</h2>
-      <div class="card"><div>次の会議の日は、まだ決まっていません。<a href="${detailHref("next", "task-next-meeting")}">次にすることで日を決める</a></div>
+      <div class="card"><div>${next?.date ? `次の会議：${fmtDate(next.date)}${next.owner ? `（担当 ${esc(next.owner)}）` : ""}。<a href="${detailHref("next", "task-next-meeting")}">次にすることで変える</a>` : `次の会議の日は、まだ決まっていません。<a href="${detailHref("next", "task-next-meeting")}">次にすることで日を決める</a>`}</div>
         <div class="note" style="margin-top:6px">前回: ${esc(info["会議ID"])}（模擬）・焦点「${esc(info["主題"])}」</div></div>
       <p class="note">並び順は次の予定日順です。本人の状態の良し悪しで並べ替えたり色分けしたりはしません。</p>`;
   }
@@ -873,11 +878,11 @@
   // ---------- dashboard (F-0.2): A4 one-page overview + detail pages ----------
   const QN = ["", "①", "②", "③"];
   const DETAILS = [
-    { id: "questions", name: "② 3つの問い" },
+    { id: "questions", name: "会議の3つの問い（模擬）" },
     { id: "start", name: "出発点と確かめたいこと" },
-    { id: "reflection", name: "③ 振り返り" },
-    { id: "practice", name: "④ 日常で試したことを記録" },
-    { id: "awareness", name: "⑤ 気づき・未確認" },
+    { id: "reflection", name: "振り返り" },
+    { id: "practice", name: "日常の記録" },
+    { id: "awareness", name: "気づき・未確認" },
     { id: "health", name: "身体と医療の経過" },
     { id: "next", name: "次にすること" },
   ];
@@ -888,17 +893,12 @@
   function dashCtx() {
     const sum = by(M.summary, "項目ID");
     const qs = M.questions;
-    const qState = (n) => {
-      const v = store.d.qStatus[n];
-      if (v) return typeof v === "string" ? { v, at: "" } : v;
-      return { v: qs.find((q) => +q["問ID"] === n)["入力種別"] === "模擬編集" ? "編集済" : "未レビュー", at: "", initial: true };
-    };
     const hyps = (sum["F-uncertainty"]["内容"].match(/[①②③④⑤]([^①②③④⑤]+?)(?=\s*[①②③④⑤]|。|$)/g) || []).map((h) => h.trim());
     const evs = events();
     const reactions = Object.values(store.d.personReactions || {});
     const recent = new Set(scenes.filter((x) => yearOf(x.date) >= 2019).map((x) => x.id));
     const vp = S.viewpoints.map((v) => ({ ...v, n: S.evidence.filter((e) => e.viewpoint === v.id && recent.has(e.sceneId)).length }));
-    return { sum, qs, qState, hyps, evs, reactions, vp, plans: store.d.plans || [] };
+    return { sum, qs, hyps, evs, reactions, vp, plans: store.d.plans || [] };
   }
 
   // ----- 今確認すること (concrete tasks behind the awareness counts) -----
@@ -919,21 +919,15 @@
   }
 
   // --- full panels (detail pages) ---
-  function qStateNote(n, stt) {
-    if (stt.initial) return `<p class="q-state">状態：<b>${esc(stt.v)}</b>（会議で編集された模擬の問い）</p>`;
-    const undo = `問い${QN[n]}の${stt.v}を取り消す`;
-    const d = stt.at ? new Date(stt.at) : null, two = (x) => String(x).padStart(2, "0");
-    const when = d ? `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` : "";
-    return `<p class="q-state" role="status">状態：<b>${esc(stt.v)}</b>${when ? `（${when} に変更）` : ""}。元に戻すには「${undo}」を押してください。</p>
-      <button class="btn small" data-qundo="${n}">${undo}</button>`;
-  }
   function questionsFull(c) {
     const qg = window.QGEN;
-    return `<p class="lead-link"><a href="#/p/${PID}/qgen">問い生成の流れを開く</a> <span class="note">${qg ? `ライフヒストリー全体から作った AI の問い ${qg.questions.length}件（推定の候補）` : "まだ生成していません"}。下の3つは会議で使った模擬の問いです。</span></p>` + c.qs.map((q) => {
+    return `<p class="lead-link"><a href="#/p/${PID}/qgen">問い生成の流れを開く</a> <span class="note">${qg ? `ライフストーリー全体から作った AI の問い ${qg.questions.length}件（推定の候補）` : "まだ生成していません"}。下の3つは会議で使った模擬の問いです。</span></p>` + c.qs.map((q) => {
       const n = +q["問ID"];
       const refs = questionRefs(n);
       const stmts = M.statements.filter((x) => +x["問い番号"] === n);
-      const stt = c.qState(n);
+      // the state follows the choice made in 今回の問いを選ぶ (A1); this page has no separate adopt/reject
+      const pq = (store.d.personQs || []).find((x) => x.source === `meeting:${n}`);
+      const chosenNow = pq && (pq.chosen ?? (pq.id === store.d.currentQ ? "選んだ" : "")) === "選んだ";
       return `<section class="qsec ${st.focusQ === n ? "active" : ""}" id="q${n}" aria-labelledby="qh${n}">
         <p class="q-kind">問い${QN[n]}・${esc(q["種類"])} <span class="badge mock">模擬</span></p>
         <h2 class="q-title" id="qh${n}">${esc(q["場面別の問い"])}</h2>
@@ -942,16 +936,15 @@
           <section aria-labelledby="qb${n}"><h3 id="qb${n}">もとの記録（根拠）</h3><div class="refs">${refs.map((r) => refChip(r).replace("<span ", `<span data-crumb="問い${n}" `)).join("")}</div></section>
           <section aria-labelledby="qc${n}"><h3 id="qc${n}">会議で出た見方（${stmts.length}件）</h3>
             <p><a href="${detailHref("reflection", "statements", `q=${n}`)}">問い${QN[n]}の見方を振り返りで読む</a></p></section>
-          <section aria-labelledby="qd${n}"><h3 id="qd${n}">状態と操作</h3>
-            ${qStateNote(n, stt)}
+          <section aria-labelledby="qd${n}"><h3 id="qd${n}">今回の問いとして</h3>
+            <p class="q-state">${pq && chosenNow ? `<span class="badge ok">今回の問いに選んでいます（${esc(pq.id)}）</span>` : pq ? `候補として残しています（${esc(pq.id)}・今回は選んでいない）` : "まだ選んでいません"}</p>
             <div class="q-actions">
-              <button class="btn small" data-qset="${n}" data-v="採用" aria-pressed="${stt.v === "採用"}">問い${QN[n]}を採用</button>
-              <button class="btn small" data-qset="${n}" data-v="却下" aria-pressed="${stt.v === "却下"}">問い${QN[n]}を却下</button>
+              <a class="btn small" href="#/p/${PID}/guide?step=A1">「今回の問いを選ぶ」で選ぶ・外す<span class="sr-only">（問い${QN[n]}）</span></a>
               <button class="btn small" data-qfocus="${n}" aria-pressed="${st.focusQ === n}">問い${QN[n]}を図で強調</button>
             </div></section>
         </div>
       </section>`;
-    }).join("") + `<p class="note">採否と変更の時刻を残します。採否はいつでも取り消せます。</p>
+    }).join("") + `<p class="note">選んだことと外したことは、問いごとの履歴に残ります（一覧で編集）。</p>
       <details class="box q-views"><summary>問いを考えるときの視点</summary><ul>
         <li><b>二つの苦労：</b>本人が強いられている苦労を、取り除けているか。本人の希望の中にある苦労や失敗の機会を、先回りして奪っていないか。</li>
         <li><b>体験の機会：</b>外出・遊び・人との関わりなど、いろいろな体験の機会が、時期によってどう変わったか（ライフストーリーの社会制度・生活の場と重ねる）。</li>
@@ -1013,7 +1006,7 @@
   }
   function misreadHtml(c) {
     const ms = store.d.misreadings || [];
-    const basisOpts = [...c.hyps.map((h, i) => `見方 H${i + 1}：${clip(h.replace(/^[①②③④⑤]/, ""), 30)}`), ...c.plans.map((pl) => `試行計画 ${pl.id}：${clip(pl.change, 30)}`), "試行計画 P1（模擬案）", "その他（補足に書く）"];
+    const basisOpts = [...c.hyps.map((h, i) => `見方 H${i + 1}：${clip(h.replace(/^[①②③④⑤]/, ""), 30)}`), ...c.plans.map((pl) => `試行計画 ${pl.id}：${clip(planText(pl), 30)}`), "試行計画 P1（模擬案）", "その他（補足に書く）"];
     return `<section id="misread" tabindex="-1" aria-labelledby="mrh"><h2 class="sub-h" id="mrh">思っていたことと違ったこと（${ms.length}件）</h2>
       <p class="note">今のところの見方や関わりが、本人の反応に合わなかったことを残します。失敗を責めるためではなく、本人への理解を深める材料です。人事評価には使いません。</p>
       ${ms.map((m) => `<div class="evt-item"><b>${fmtDate(m.date)}</b>（${esc(m.id)}・気づいた人 ${esc(m.who)}）
@@ -1033,7 +1026,7 @@
   }
   const VIEWPOINT_EXAMPLES = [
     ["安心", "身体が楽に過ごせるか。情報が届き、先の見通しを持てるか。休む・離れる選択があるか。", "本人の表現、身体の様子、環境・情報提示の変更、利用可能な支援・医療記録"],
-    ["表現", "伝える手段が使えるか。「違う」「いや」「まだ」を受け止めてもらえるか。", "本人の言葉・身振り・作品、訂正の場面、絵巻物や記録の変更履歴"],
+    ["表現", "伝える手段が使えるか。「違う」「いや」「まだ」を受け止めてもらえるか。", "本人の言葉・身振り・作品、訂正の場面、本人と見た画面や記録の変更履歴"],
     ["選択", "選べる機会があるか。実際の選択や拒否が尊重され、行動に反映されたか。", "提供した選択機会、本人が選んだこと、実現したこと、保留や中止への対応"],
     ["拡大", "望む人・場所・活動・役割にアクセスできるか。頼れる先を選べるか。", "本人と作る関係図・資源マップ、頼れた場面、参加・離脱の自由と継続性"],
   ];
@@ -1144,7 +1137,7 @@
           <a href="#/p/${PID}/record?after=${e.id}">${fmtDate(e.date)} の記録に、そのあとを追記する<span class="sr-only">（${esc(e.id)}）</span></a></div>`).join("") : '<div class="empty">まだ記録がありません。</div>'}
       <h2 class="sub-h">いま試している計画</h2>
       ${c.plans.map((pl) => `<div class="box" style="margin-bottom:8px"><h3 class="box-h">試行計画 ${esc(pl.id)} <span class="badge ok">会議 ${esc(pl.meeting)} で作成</span></h3>
-        <div><b>いつもと何を変えるか:</b> ${esc(pl.change)}</div><div><b>担当・場面:</b> ${esc(pl.owner)} ／ ${esc(pl.scene)} ／ ${esc(pl.when)}</div>
+        <div><b>いつもと何を変えるか:</b> ${esc(planText(pl))}</div><div><b>担当・場面:</b> ${esc(pl.owner)} ／ ${esc(pl.scene)} ／ ${esc(pl.when)}</div>
         <div><b>止める条件:</b> ${esc(pl.stop)}</div><div class="note">次の確認日: ${esc(pl.nextCheck || pl.afterglowDate || "未設定")} ／ 本人の意思確認: ${esc(pl.consent)}</div></div>`).join("")}
       <div class="box"><h3 class="box-h">試行計画 P1 <span class="badge mock">模擬案</span></h3><p class="gist">${esc(firstSentence(sum["F-nextAction"]["内容"], 60))}</p>
         <details><summary>全文を読む</summary><p>${esc(sum["F-nextAction"]["内容"])}</p><p class="note">本人と確かめる方法: ${esc(sum["F-askPerson"]["内容"])}</p></details></div>
@@ -1248,9 +1241,9 @@
         <div class="dash-head compact">
           <h1>P001 ${esc(d.name)}</h1>
           <span style="flex:1"></span>
-          <a class="btn small" href="#/p/${PID}">← P001 の画面へ戻る</a>
+          <a class="btn small" href="#/p/${PID}">← P001 の最初に戻る</a>
         </div>
-        <nav class="detail-tabs" aria-label="ダッシュボードの詳細ページ">
+        <nav class="detail-tabs" aria-label="詳細ページ">
           <ul>${DETAILS.map((x) => `<li><a href="${detailHref(x.id)}" ${x.id === d.id ? 'aria-current="page"' : ""}>${esc(x.name)}</a></li>`).join("")}</ul>
         </nav>
         <section class="panel detail-body">${body}</section>
@@ -1263,14 +1256,6 @@
   function bindPanelEvents(kind, params = {}) {
     const rerender = (focusSel) => { kind ? renderDetail(kind, { ...params, at: "" }) : render(true); if (focusSel) app.querySelector(focusSel)?.focus(); };
     app.querySelectorAll("[data-qfocus]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const n = +b.dataset.qfocus; st.focusQ = st.focusQ === n ? null : n; rerender(`[data-qfocus="${n}"]`); announce(st.focusQ ? `問い${QN[n]}の根拠を図で強調しています。もう一度押すと解除します` : `問い${QN[n]}の強調を解除しました`); }));
-    app.querySelectorAll("[data-qset]").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      const n = b.dataset.qset;
-      store.d.qStatus[n] = { v: b.dataset.v, at: new Date().toISOString() }; store.save();
-      rerender(`[data-qundo="${n}"]`);
-      announce(`問い${QN[n]}を「${b.dataset.v}」にしました。取り消すには「問い${QN[n]}の${b.dataset.v}を取り消す」を押してください`);
-    }));
-    app.querySelectorAll("[data-qundo]").forEach((b) => (b.onclick = () => { const n = b.dataset.qundo; delete store.d.qStatus[n]; store.save(); rerender(`[data-qset="${n}"]`); announce(`問い${QN[n]}を元の状態に戻しました`); }));
     app.querySelectorAll("[data-vp]").forEach((r) => { r.onmousemove = (e) => showTip(r.dataset.tip, e); r.onmouseleave = hideTip; });
     const rf = $("#revFilter");
     if (rf) rf.onchange = (e) => { const fd = new FormData(rf); st.revQ = +fd.get("q"); st.revWho = fd.get("who"); renderDetail("reflection", { at: "" }); app.querySelector(`#revFilter [name="${e.target.name}"]`)?.focus(); announce(`見方を絞り込みました`); };
@@ -1360,7 +1345,7 @@
       <span class="selbar-text">${esc(clip(s.text, 46))}</span>
       <span style="flex:1"></span>
       <a class="btn small" href="#summary" id="toSummary">選んだ出来事の要約へ ↓</a>
-      <a class="btn small primary" href="#/p/${PID}/v2?focus=${s.id}">詳細版（V2）で開く →</a>`;
+      <a class="btn small primary" href="#/p/${PID}/v2?focus=${s.id}">ライフストーリー詳細で開く →</a>`;
   }
   function periodEntryHtml() {
     const firstIn = (start, end) => scenes.find((x) => x.date >= start && x.date < end);
@@ -1370,25 +1355,25 @@
     const yearBtns = years.map((y) => { const f = scenes.find((x) => yearOf(x.date) === y); const n = scenes.filter((x) => yearOf(x.date) === y).length; return `<a class="chip" href="#/p/${PID}/v2?focus=${f.id}">${y}年 <span class="muted">${n}件</span></a>`; }).join("");
     return `<section class="card v1-periods" id="periods" aria-labelledby="perH">
       <h2 id="perH">年・時期から一覧で見る</h2>
-      <p class="note">選んだ時期の最初の出来事から、詳細版（V2）の一覧が開きます。</p>
+      <p class="note">選んだ時期の最初の出来事から、ライフストーリー詳細の一覧が開きます。</p>
       <div class="per-row"><span class="per-label">住まい</span>${placeBtns}</div>
       <div class="per-row"><span class="per-label">ライフステージ</span>${stageBtns}</div>
       <details><summary>年から選ぶ（${years.length}年分）</summary><div class="per-years">${yearBtns}</div></details>
     </section>`;
   }
   function renderV1() {
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › V1 全体概要版`;
+    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ライフストーリー全体図`;
     const themes = [...new Set(S.relations.filter((r) => r.type === "theme").map((r) => r.theme))];
     const allRel = Object.keys(REL).filter((k) => k !== "theme").every((k) => st.relTypes[k]);
     const basicRel = Object.keys(REL).filter((k) => k !== "theme").every((k) => st.relTypes[k] === BASIC_REL.includes(k));
     app.innerHTML = `
       <div class="v1-page">
         <div class="v1-head">
-          <h1>P001 ライフストーリー 全体概要版</h1>
+          <h1>P001 ライフストーリー全体図</h1>
           <p class="v1-lead">横は年と年齢です。出来事を「病気・生活・社会制度」の3つの帯に置いています。出来事を選ぶと、図のすぐ下に内容が出ます。<a href="#periods" id="toPeriods">年・時期から一覧で見る ↓</a></p>
         </div>
         <section class="card v1-chart" aria-labelledby="chartH">
-          <h2 id="chartH" class="sr-only">全体概要の図</h2>
+          <h2 id="chartH" class="sr-only">ライフストーリー全体図の図</h2>
           ${shortLegendHtml()}
           <div class="v1-editbar">
             <button class="btn small" id="editMode" aria-pressed="${!!st.v1Edit}" aria-describedby="editHint">図の上で修正する</button>
@@ -1519,12 +1504,12 @@
     return `<details class="edit-box" data-edit="scene" ${st.editOpen === "scene" ? "open" : ""}>
       <summary>この出来事（項目）を修正する</summary>
       <form class="evt edit-form" id="sceneForm" aria-describedby="sceneFormNote">
-        <p class="note wide" id="sceneFormNote">原文と原記録は変わりません。元の値は残り、修正した人・日・理由と一緒に V2 にも表示されます。</p>
+        <p class="note wide" id="sceneFormNote">原文と原記録は変わりません。元の値は残り、修正した人・日・理由と一緒にライフストーリー詳細にも表示されます。</p>
         <label>日付 <input type="date" name="date" value="${s.date}" min="1981-01-01" max="2026-12-31" required></label>
         <fieldset><legend>レイヤ（1つ以上）</legend>${LAYERS.map((l) => `<label class="inline"><input type="checkbox" name="layers" value="${l.id}" ${s.layers.includes(l.id) ? "checked" : ""}> ${l.name}</label>`).join("")}</fieldset>
         <label>主レイヤ（図で置く帯） <select name="primary">${LAYERS.map((l) => `<option value="${l.id}" ${s.primary === l.id ? "selected" : ""}>${l.name}</option>`).join("")}</select></label>
         <label>テーマ（「、」で区切る） <input name="themes" value="${esc(s.themes.join("、"))}"></label>
-        <label class="wide">見出し（図と V2 に出る短い名前・任意） <input name="title" maxlength="40" value="${esc(s.title)}"></label>
+        <label class="wide">見出し（全体図と詳細に出る短い名前・任意） <input name="title" maxlength="40" value="${esc(s.title)}"></label>
         <label class="wide">修正の理由（任意） <input name="reason" value=""></label>
         <p class="field-warn wide" id="sceneErr" role="alert"></p>
         <div class="wide"><button class="btn small primary" type="submit">修正を保存する</button>
@@ -1590,7 +1575,7 @@
           <td><ul>${x.changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></td>
           <td>${x.e ? `${esc(x.e.by)}・${fmtDate((x.e.at || "").slice(0, 10))}${x.e.reason ? `<br>${esc(x.e.reason)}` : ""}` : "—"}</td>
           <td class="edits-acts"><button class="btn small" data-showedit="${x.sceneId}">図で見る${lbl(x)}</button>
-            <a class="btn small" href="#/p/${PID}/v2?focus=${x.sceneId}">V2 で見る${lbl(x)}</a>
+            <a class="btn small" href="#/p/${PID}/v2?focus=${x.sceneId}">詳細で見る${lbl(x)}</a>
             <button class="btn small" data-undoedit="${x.undo}">${x.undo.startsWith("u:") ? "削除する" : "元に戻す"}${lbl(x)}</button></td></tr>`).join("")}</tbody>
       </table></div>` : `<p class="empty">まだ修正はありません。要約欄の修正欄か、「図の上で修正する」で修正できます。</p>`}
     </section>`;
@@ -1621,7 +1606,7 @@
       <div class="note">大切さの印: ${ms.length ? ms.map((m) => esc(m.role)).join("・") : "未評価"} ／ 関係 ${live.length}件</div>
       ${editNote(s)}
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn primary" id="openV2">詳細版（V2）で開く →</button>
+        <button class="btn primary" id="openV2">ライフストーリー詳細で開く →</button>
         <button class="btn" id="openDetail">パネルで記述・原記録を見る</button>
         <button class="btn" id="markHere">${ms.some((m) => m.role === role()) ? "印を取り消す" : `大切だと思う（${esc(role())}）`}</button>
       </div>
@@ -1661,7 +1646,7 @@
     const el = focusSel && $(focusSel);
     (el || $("#summary"))?.focus({ preventScroll: !el });
     (el || $("#summary"))?.scrollIntoView({ block: "center" });
-    announce(msg + "。詳細版（V2）にも反映されます");
+    announce(msg + "。ライフストーリー詳細にも反映されます");
   }
   function bindEditForms(box, s) {
     const id = s.id;
@@ -1793,7 +1778,7 @@
             ${(candsByUnit[u.id] || []).map((c) => `<div class="cand-line">▸ ${CAND_LABEL[c.type]}（${esc(c.kind)}）<span class="badge cand">${esc(c.status || "要確認")}</span></div>`).join("")}</div>`).join("")}
           <h5>レイヤ（自動候補・要人手確定）</h5>
           ${s.layers.map((l) => `<div class="note"><span class="layer-dot ld-${l}"></span> <b>${layerName[l]}</b>${l === s.primary ? "（主）" : ""}：${esc(s.layerReasons[l]?.join("、") || "人が追加したレイヤ")}</div>`).join("")}
-          ${s.edit ? `<h5>人による修正（V1 で修正）</h5>${editNote(s)}` : ""}
+          ${s.edit ? `<h5>人による修正（全体図で修正）</h5>${editNote(s)}` : ""}
           <h5>関係（${rels.length}）<span class="muted">— 因果ではありません</span></h5>
           ${rels.length ? Object.entries(byType).map(([type, rs]) => `<div class="note" style="margin-top:4px"><b>${REL[type].name}</b></div>` + rs.map((r) => {
             const o = relOther(r);
@@ -1833,7 +1818,7 @@
         ${store.d.reviewFlags?.[s.id] ? `<a class="badge stop" href="#/p/${PID}/list?at=flags">本人が「ちがう」：${esc(store.d.reviewFlags[s.id].status)}</a>` : ""}
         <span style="flex:1"></span>
         <button class="btn small" data-mark="${s.id}">${ms.some((m) => m.role === role()) ? "印を取り消す" : "大切だと思う"}</button>
-        <button class="btn small" data-v1="${s.id}" title="V1 全体概要版でこの出来事の位置を見る">V1で位置 ↑</button>
+        <button class="btn small" data-v1="${s.id}" title="ライフストーリー全体図でこの出来事の位置を見る">全体図で位置 ↑</button>
         <button class="btn small ${open ? "" : "primary"}" data-toggle="${s.id}" aria-expanded="${open}" aria-controls="card-${s.id}">${open ? "たたむ" : "詳しく"}<span class="sr-only">（${s.id}）</span></button>
       </div>
       ${body}
@@ -1853,7 +1838,7 @@
   }
 
   function renderV2(params) {
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › <a href="#/p/${PID}/v1">V1 全体概要版</a> › V2 詳細版`;
+    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › <a href="#/p/${PID}/v1">ライフストーリー全体図</a> › ライフストーリー詳細`;
     const themes = [...new Set(scenes.flatMap((s) => s.themes))];
     const hl = highlightSet();
     if (params.unit === "place" || params.unit === "stage") st.v2Unit = params.unit;
@@ -1879,7 +1864,7 @@
         <div class="v2-photo ${side}" title="代表の写真・作品（本人の掲載意思が確認できたもののみ表示）" aria-hidden="true">
           <span>写真・作品<br>（未登録）</span>
         </div>
-        ${collapsed ? `<div class="v2-collapsed note">V1 で選んだ期間の外です。<button class="btn small" data-openblock="${bi}">この時期を開く</button></div>` :
+        ${collapsed ? `<div class="v2-collapsed note">全体図で選んだ期間の外です。<button class="btn small" data-openblock="${bi}">この時期を開く</button></div>` :
           `<div class="v2-items">${items.map((i) => (n++, i.s ? v2CardHtml(i.s, n % 2 ? "L" : "R", hl) : v2EventHtml(i.e, n % 2 ? "L" : "R"))).join("") || '<div class="empty" style="text-align:center">表示できる出来事がありません</div>'}</div>`}
       </section>`;
     }).join("");
@@ -1889,14 +1874,14 @@
         <div class="v2-main">
           <div class="card v2-head">
             <div class="v1-controls">
-              <h1 class="inline-h1">P001 ライフストーリー 詳細版</h1>
+              <h1 class="inline-h1">P001 ライフストーリー詳細</h1>
               <label>時期の区切り <select id="v2Unit"><option value="place" ${st.v2Unit === "place" ? "selected" : ""}>住まい</option><option value="stage" ${st.v2Unit === "stage" ? "selected" : ""}>ライフステージ</option></select></label>
               ${LAYERS.map((l) => `<label><input type="checkbox" data-layer="${l.id}" ${st.layers[l.id] ? "checked" : ""}><span class="layer-dot ld-${l.id}"></span>${l.name}</label>`).join("")}
               <label>問いで強調 <select id="qSel"><option value="">なし</option>${M.questions.map((q) => `<option value="${q["問ID"]}" ${st.focusQ === +q["問ID"] ? "selected" : ""}>問い${["", "①", "②", "③"][+q["問ID"]]}</option>`).join("")}</select></label>
               <label>テーマ <select id="themeSel"><option value="">なし</option>${themes.map((th) => `<option ${st.theme === th ? "selected" : ""}>${th}</option>`).join("")}</select></label>
             </div>
-            ${dom ? `<div class="note">V1 で選んだ期間（${new Date(dom[0]).getFullYear()}〜${new Date(dom[1]).getFullYear()}年）から表示しています。期間外の時期はたたんでいます。 <button class="btn small" id="clearDom">全期間を表示</button></div>` : ""}
-            <div class="note">表示・強調・期間の状態は V1 と共有しています。</div>
+            ${dom ? `<div class="note">全体図で選んだ期間（${new Date(dom[0]).getFullYear()}〜${new Date(dom[1]).getFullYear()}年）から表示しています。期間外の時期はたたんでいます。 <button class="btn small" id="clearDom">全期間を表示</button></div>` : ""}
+            <div class="note">表示・強調・期間の状態は全体図と共有しています。</div>
           </div>
           <div class="v2-timeline">${blocksHtml}</div>
         </div>
@@ -1912,7 +1897,7 @@
               <div class="note" id="v2where" aria-live="off">—</div>
             </div>
             <div class="map-actions">
-              <button class="btn small primary" id="backV1">↑ 概要へ戻る</button>
+              <button class="btn small primary" id="backV1">↑ 全体図へ戻る</button>
               <button class="btn small" id="v2back" ${v2Jumps ? "" : "hidden"}>← 直前の場所へ戻る</button>
             </div>
           </section>
@@ -2044,7 +2029,7 @@
     const [path, q] = h.split("?");
     return { path, params: Object.fromEntries(new URLSearchParams(q || "")) };
   }
-  const TITLES = { home: "ホーム", dash: "P001 ケース会議ダッシュボード", v1: "P001 全体概要版（V1）", v2: "P001 詳細版（V2）" };
+  const TITLES = { home: "ホーム", v1: "P001 ライフストーリー全体図", v2: "P001 ライフストーリー詳細" };
   const extraRoutes = {};
   function render(keepDrawer) {
     const { path, params } = route();
@@ -2100,8 +2085,8 @@
     scenes, sceneById, unitsByScene, unitById, rawById,
     $, esc, t, fmtDate, yearOf, clip, svg, role, announce, scrollBehavior,
     marksFor, toggleMark, questionRefs, questionScenes, parseRefs, refChip,
-    renderTimeline, openScene, closeDrawer, stepperHtml, setRole,
-    events, followupsOf, detailHref, healthPending, expressionWarning, recordTypeOf, cycleState, PHASES, KEY,
+    renderTimeline, openScene, closeDrawer, setRole, tasks,
+    events, followupsOf, detailHref, healthPending, expressionWarning, recordTypeOf, PHASES, KEY,
     crumbs: () => crumbs, app: () => app,
     route: (path, view, title, fn) => { extraRoutes[path] = { view, title, render: fn }; },
     rerender: (keep) => render(keep),

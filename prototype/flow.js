@@ -29,7 +29,8 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
   const hhmm = () => { const d = new Date(); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
   const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
-  const formObj = (f) => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, String(v).trim()]));
+  // repeated names (checkbox groups) become arrays; everything else stays a trimmed string
+  const formObj = (f) => { const o = {}; for (const [k, v] of new FormData(f)) { const x = String(v).trim(); o[k] = k in o ? [].concat(o[k], x) : x; } return o; };
   const unset = (v, label = "未確認") => (v ? esc(v) : `<span class="unset">${label}</span>`);
   const staffOnly = () => { if (T.role() === "本人") { location.replace(`${PQ}/v3`); return true; } return false; };
 
@@ -44,6 +45,9 @@
 
   // ---------- questions (今回の問い) ----------
   const qsActive = () => store.d.personQs.filter((q) => q.status !== "終了" && q.decision !== "却下");
+  // 今回の問い can be several (1–3); data saved before this had only currentQ, which counts as chosen
+  const isChosen = (q) => (q.chosen ?? (q.id === store.d.currentQ ? "選んだ" : "")) === "選んだ";
+  const qsChosen = () => qsActive().filter(isChosen);
   const curQ = () => store.d.personQs.find((q) => q.id === store.d.currentQ) || null;
   function sourceOf(q) {
     const s = q.source || "";
@@ -83,7 +87,7 @@
     return true;
   }
   T.applyChanges = applyChanges;
-  const FIELD_NAME = { text: "問いの文", easy: "本人に尋ねる言葉", owner: "担当", nextCheck: "確認日", from: "いまの関わり", to: "変えること", place: "場所", when: "時期", stop: "止める条件", consent: "試す意思の確かめ方", date: "日付", time: "時刻", recorder: "記録した人", status: "状態", kind: "種類", who: "だれの見方か", src: "もとの記録ID" };
+  const FIELD_NAME = { text: "問いの文", easy: "本人に尋ねる言葉", owner: "担当", nextCheck: "確認日", from: "いまの関わり", to: "変えること", place: "場所", when: "時期", stop: "止める条件", consent: "試す意思の確かめ方", date: "日付", time: "時刻", recorder: "記録した人", status: "状態", chosen: "今回の問い", kind: "種類", who: "だれの見方か", src: "もとの記録ID" };
   const historyHtml = (obj, names = {}) => (obj.history || []).length ? `<ol class="hist">${obj.history.map((h) => `<li${h.undone ? ' class="undone"' : ""}>${stamp(h.at)} ${esc(h.what)}${h.why ? `（${esc(h.why)}）` : ""}${h.undone ? " <span class=\"badge\">取り消し済み</span>" : ""}
       ${h.changes ? `<ul>${h.changes.map((c) => `<li>${esc(names[c.field] || FIELD_NAME[c.field] || c.field)}：「${esc(c.before) || "空欄"}」→「${esc(c.after) || "空欄"}」</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : '<p class="empty">まだ変更はありません。</p>';
 
@@ -95,7 +99,7 @@
     { id: "D", name: "振り返る", phase: "2回目・まとめ・追跡" },
   ];
   const STEPS = [
-    { id: "A0", stage: "A", title: "生活史をたどる", purpose: "生まれてから今までを、住まいの時期ごとにたどります。本人が表したこと、変わったこと、まだ分からないことを見つけて残します。" },
+    { id: "A0", stage: "A", title: "ライフストーリーをたどる", purpose: "生まれてから今までを、住まいの時期ごとにたどります。本人が表したこと、変わったこと、まだ分からないことを見つけて残します。" },
     { id: "A1", stage: "A", title: "今回の問いを選ぶ", purpose: "本人が大切にしていること、具体的な場面、本人の表現から、今回の問いを一つ選びます。" },
     { id: "A2", stage: "A", title: "出発点を残す", purpose: "問いを選んだときの様子を残し、あとで比べられるようにします。" },
     { id: "B1", stage: "B", title: "参加と記録の意思を確かめる", purpose: "参加するかと、記録してよいかを、別々に確かめます。" },
@@ -104,7 +108,9 @@
     { id: "C1", stage: "C", title: "今日のことを記録する", purpose: "計画を見ながら、したこと、本人がしたこと、どう応じたかを書きます。" },
     { id: "C2", stage: "C", title: "そのあとを追記する", purpose: "後日、本人の様子と自分に残ったことを分けて、同じ出来事に書き足します。" },
     { id: "D1", stage: "D", title: "三つの時点を並べる", purpose: "出発点、試したとき、そのあとを並べて、何が変わったかを見ます。" },
-    { id: "D2", stage: "D", title: "見方と支援を見直す", purpose: "見方や支援を変えた理由を、もとの記録に結び付けて残します。" },
+    { id: "D2", stage: "D", title: "四つの観点で変化を確かめる", purpose: "安心・表現・選択・拡大について、出発点から今までの変化と根拠の出来事、本人への確認を残します。" },
+    { id: "D3", stage: "D", title: "見方と支援を見直す", purpose: "見方を維持・修正・保留した理由と、支援・環境・ライフストーリーをどう変えたかを、もとの記録に結び付けて残します。" },
+    { id: "D4", stage: "D", title: "続けることと次に確かめること", purpose: "負担や別の説明を分けて残し、続けること・見直すこと・次に確かめることと担当を決めます。" },
   ];
   // the stage follows the records (問い → 計画 → 記録); 振り返る is entered by choice in the guide
   function stageNow() {
@@ -175,7 +181,7 @@
       if (d && !researchStopped()) {
         for (const [k, v] of Object.entries(d)) {
           const els = f.querySelectorAll(`[name="${k}"]`);
-          els.forEach((el) => { if (el.type === "radio") el.checked = el.value === v; else if (el.type !== "checkbox") el.value = v; });
+          els.forEach((el) => { if (el.type === "radio") el.checked = el.value === v; else if (el.type === "checkbox") el.checked = [].concat(v).includes(el.value); else el.value = v; });
         }
         const note = document.createElement("p");
         note.className = "draft-note";
@@ -235,12 +241,12 @@
     const evs = T.events();
     const last = evs.filter((e) => !q || !e.q || e.q === q.id).slice(-1)[0];
     const primary = {
-      A: store.d.lifeNotes.length ? { href: `${PQ}/guide?step=A1`, text: "今回の問いを選ぶ" } : { href: `${PQ}/guide?step=A0`, text: "生活史をたどる" },
+      A: store.d.lifeNotes.length ? { href: `${PQ}/guide?step=A1`, text: "今回の問いを選ぶ" } : { href: `${PQ}/guide?step=A0`, text: "ライフストーリーをたどる" },
       B: { href: `${PQ}/guide?step=${q && !activePlan(q) ? "B1" : "B3"}`, text: "試すことを決める" },
       C: { href: `${PQ}/record`, text: "今日のことを記録する" },
       D: { href: `${PQ}/guide?step=D1`, text: "振り返る" },
     }[stage];
-    const qs = qsActive();
+    const qs = qsChosen();
     T.app().innerHTML = `
       <div class="case">
         ${caseHead("case", "P001 の今")}
@@ -249,9 +255,10 @@
           <p class="now-stage"><span class="k">いまの段階</span> <b>${esc(stageName(stage))}</b></p>
           ${stagesHtml(stage)}
           <div class="now-q">
-            <p class="k">今回の問い</p>
+            <p class="k">今回の問い${qs.length > 1 ? `（${qs.length}件。いま取り組む問いを大きく示します）` : ""}</p>
             ${q ? `<p class="q-big">${esc(q.text)}</p><p class="note">出典：${esc(sourceOf(q).label)}・${esc(q.status)}</p>` : `<p class="empty">まだ選んでいません。「${primary.text}」から選べます。</p>`}
-            ${qs.length > 1 ? `<form class="q-switch" id="qSwitch"><label>別の問いに切り替える <select name="q">${qs.map((x) => `<option value="${x.id}" ${x.id === q?.id ? "selected" : ""}>${esc(x.id)}：${esc(clip(x.text, 36))}</option>`).join("")}</select></label> <button class="btn small" type="submit">切り替える</button></form>` : ""}
+            ${qs.filter((x) => x.id !== q?.id).length ? `<ul class="other-qs">${qs.filter((x) => x.id !== q?.id).map((x) => `<li>${esc(x.text)} <span class="note">（${esc(x.id)}）</span></li>`).join("")}</ul>` : ""}
+            ${qs.length > 1 ? `<form class="q-switch" id="qSwitch"><label>いま取り組む問いを切り替える <select name="q">${qs.map((x) => `<option value="${x.id}" ${x.id === q?.id ? "selected" : ""}>${esc(x.id)}：${esc(clip(x.text, 36))}</option>`).join("")}</select></label> <button class="btn small" type="submit">切り替える</button></form>` : ""}
           </div>
           <div class="now-plan">
             <p class="k">試すこと</p>
@@ -261,13 +268,13 @@
           <p class="now-actions">
             <a class="btn primary big" href="${primary.href}">${primary.text}</a>
             ${stage === "C" && last ? `<a class="btn" href="${PQ}/record?after=${last.id}">${fmtDate(last.date)} の記録に「そのあと」を追記</a>` : ""}
-            ${primary.href.endsWith("A0") ? "" : `<a class="btn" href="${PQ}/guide?step=A0">生活史をたどる</a>`}
+            ${primary.href.endsWith("A0") ? "" : `<a class="btn" href="${PQ}/guide?step=A0">ライフストーリーをたどる</a>`}
           </p>
         </section>
         <details class="card-like more-screens"><summary>ほかの画面を開く</summary>
           <ul class="link-list">
-            <li><a href="${PQ}/v1">生活史の全体図</a></li>
-            <li><a href="${PQ}/v2">出来事を文章で読む</a></li>
+            <li><a href="${PQ}/v1">ライフストーリー全体図</a></li>
+            <li><a href="${PQ}/v2">ライフストーリー詳細</a></li>
             <li><a href="${PQ}/qgen">問いの生成過程（AI の候補）</a></li>
             <li><a href="${PQ}/meeting">会議の進行</a></li>
             <li><a href="${PQ}/overview">ダッシュボード（全体を確認・A4で印刷）</a></li>
@@ -443,7 +450,7 @@
     return `<section class="lh-over" aria-labelledby="lhOverH"><h3 id="lhOverH">全体の流れ</h3>
         <p class="note">横は年です。出来事を「病気・生活・社会制度」の3つの帯に置いています。図を選ぶと全体図が開きます。</p>
         <div class="viz mini-viz" id="lhViz"></div>
-        <p class="row-btns"><a class="btn" href="${PQ}/v1">全体図で詳しく見る</a><a class="btn" href="${PQ}/v2">出来事を文章で読む</a></p></section>
+        <p class="row-btns"><a class="btn" href="${PQ}/v1">ライフストーリー全体図で詳しく見る</a><a class="btn" href="${PQ}/v2">ライフストーリー詳細で読む</a></p></section>
       <ol class="lh-periods" aria-label="住まいの時期">${ps.map((p) => {
         const notes = store.d.lifeNotes.filter((n) => +n.period === p.i);
         return `<li class="lh-period" id="lh-${p.i}"><h3>${esc(periodLabel(p))}</h3>
@@ -474,19 +481,26 @@
   };
   const lastConsent = (kind, q) => store.d.consents.filter((c) => c.kind === kind && (!q || c.q === q.id)).slice(-1)[0];
   function candidatesHtml() {
-    const have = new Set(store.d.personQs.map((q) => q.source).filter(Boolean));
-    const cur = curQ();
-    const rows = [
-      ...qsActive().map((q) => ({ v: q.id, text: q.text, note: `${q.id}・${sourceOf(q).label}` })),
-      ...M.questions.filter((x) => !have.has(`meeting:${x["問ID"]}`)).map((x) => ({ v: `meeting:${x["問ID"]}`, text: x["場面別の問い"], note: `会議の問い（模擬）・${x["種類"]}` })),
-      ...(QG?.questions || []).filter((g) => store.d.qgenQ?.[g.id]?.v === "採用" && !have.has(g.id)).map((g) => ({ v: g.id, text: g.text, note: `AI の問い ${g.id}（採用済みの候補）` })),
-    ];
-    return `<fieldset><legend>問いの候補（1〜3件を目安に）</legend>
-      ${rows.map((r) => `<label class="radio cand-q"><input type="radio" name="pick" value="${esc(r.v)}" ${cur?.id === r.v ? "checked" : ""}><span>${esc(r.text)}<br><span class="note">${esc(r.note)}</span></span></label>`).join("")}
-      <label class="radio cand-q"><input type="radio" name="pick" value="own"><span>自分たちで書く</span></label>
-      <label>自分たちで書く問い<textarea name="own" rows="2"></textarea></label>
-      <label>提案した人と立場<input name="proposer" placeholder="例: 本人（カード）／家族／支援員" autocomplete="off"></label>
-    </fieldset>`;
+    const bySource = (src) => store.d.personQs.find((x) => x.source === src);
+    const box = (value, text, note, link, checked) => `<label class="radio cand-q"><input type="checkbox" name="pick" value="${esc(value)}" ${checked ? "checked" : ""}><span>${esc(text)}<br><span class="note">${esc(note)}</span></span></label>${link ? `<p class="cand-link"><a href="${link.href}">${esc(link.text)}</a></p>` : ""}`;
+    const meeting = M.questions.map((x) => {
+      const n = x["問ID"], pq = bySource(`meeting:${n}`);
+      return box(pq ? pq.id : `meeting:${n}`, pq ? pq.text : x["場面別の問い"], `${pq ? `${pq.id}・` : ""}${x["種類"]}`, { href: T.detailHref("questions", `q${n}`), text: `この問いのねらいと根拠を見る（会議の3つの問い・問い${n}）` }, pq && isChosen(pq));
+    });
+    const ai = (QG?.questions || []).filter((g) => store.d.qgenQ?.[g.id]?.v === "採用" || bySource(g.id)).map((g) => {
+      const pq = bySource(g.id);
+      return box(pq ? pq.id : g.id, pq ? pq.text : g.text, `${pq ? `${pq.id}・` : ""}AI の問い ${g.id}（推定の候補）`, { href: `${PQ}/qgen?at=qg-${encodeURIComponent(g.id)}`, text: `${g.id} の作られ方と根拠を見る（問いの生成の結果）` }, pq && isChosen(pq));
+    });
+    const own = qsActive().filter((q) => !q.source.startsWith("meeting:") && !QG?.questions.some((g) => g.id === q.source)).map((q) => box(q.id, q.text, `${q.id}・${sourceOf(q).label}`, null, isChosen(q)));
+    return `<p class="lead-link"><a href="${PQ}/qgen">問いの候補がどう作られたかを見る（問いの生成の結果）</a></p>
+      <fieldset><legend>今回の問い（いくつでも選べます。1〜3件を目安に）</legend>
+        <p class="note">選ばなかった問いも消さずに残します。外したいときはチェックを外します。</p>
+        <h3 class="sub-h">会議の問い（模擬）</h3>${meeting.join("")}
+        ${ai.length ? `<h3 class="sub-h">AI の問い（採用した候補）</h3>${ai.join("")}` : `<p class="note">AI の問いは、<a href="${PQ}/qgen">問いの生成の結果</a>で採用すると、ここに並びます。</p>`}
+        ${own.length ? `<h3 class="sub-h">自分たちで書いた問い</h3>${own.join("")}` : ""}
+      </fieldset>
+      <label>自分たちで書く問い（書くと、今回の問いに加わります）<textarea name="own" rows="2"></textarea></label>
+      <label>提案した人と立場<input name="proposer" placeholder="例: 本人（カード）／家族／支援員" autocomplete="off"></label>`;
   }
   function cluesHtml() {
     const sp = Object.values(store.d.startPoints || {}).map((p) => p.now).filter(Boolean);
@@ -495,11 +509,25 @@
     return `<div class="clues">
       <section aria-labelledby="cl1"><h3 id="cl1">大切にしたいこと</h3>${sp.length ? `<ul>${sp.map((x) => `<li>${esc(clip(x, 60))}</li>`).join("")}</ul>` : '<p class="empty">まだ書かれていません（未確認）。</p>'}</section>
       <section aria-labelledby="cl2"><h3 id="cl2">具体的な場面</h3><p><a href="${PQ}/v2?focus=${focus.id}">${fmtDate(focus.date)} ${esc(T.recordTypeOf(focus))}（${focus.id}）</a></p></section>
-      <section aria-labelledby="cl0"><h3 id="cl0">生活史から</h3>${store.d.lifeNotes.length ? `<ul>${store.d.lifeNotes.slice(-4).map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : '<p class="empty">まだ残していません。</p>'}<p><a href="${PQ}/guide?step=A0">生活史をたどる</a></p></section>
+      <section aria-labelledby="cl0"><h3 id="cl0">ライフストーリーから</h3>${store.d.lifeNotes.length ? `<ul>${store.d.lifeNotes.slice(-4).map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : '<p class="empty">まだ残していません。</p>'}<p><a href="${PQ}/guide?step=A0">ライフストーリーをたどる</a></p></section>
       <section aria-labelledby="cl3"><h3 id="cl3">本人の表現 <span class="badge cand">候補・要確認</span></h3><ul>${voices.map((x) => `<li>「${esc(x.text)}」 <a href="${PQ}/v2?focus=${x.sceneId}">もとの記録（${x.sceneId}）</a></li>`).join("")}</ul></section>
     </div>`;
   }
   const START_KEYS = [["now", "今大切にしたいこと・安心できること・困っていること", "本人が表したことをそのまま。周りの推測には、だれの見方かを添えます。"], ["scene", "出発点となる具体的な場面", "いつ・どこで・何を見るか。"], ["period", "比べる期間", ""], ["support", "参加と意思表明を支える工夫", "休みたい・やめたいときの表し方と応じ方。"]];
+  // 様式D: one review record per question; edits go through applyChanges (history, undo)
+  const ASPECTS = [
+    ["安心", "本人の表現と生活場面、身体の様子、見通しや休める選択。"],
+    ["表現", "伝える手段、訂正・拒否・保留が受け止められた場面。発話の量だけで判断しない。"],
+    ["選択", "選べた機会、実現した希望、断る・変える自由。数を使うときは分母と期間も書く。"],
+    ["拡大とその他の大切な変化", "望む人・場所・活動・役割、頼れる先、本人が望まない広がり、枠に収まらないこと。"],
+  ];
+  const CONFIRM_STATES = ["本人と確認できた", "本人未確認", "今回は尋ねていない", "本人が回答を見送った", "記録を希望しない"];
+  const D4_FIELDS = [["burden_person", "本人の見方（負担・満足や信頼）"], ["burden_family", "家族の見方（負担・満足や信頼）"], ["burden_staff", "支援者の見方（負担・満足や信頼）"], ["recTime", "記録にかかった時間"], ["concurrent", "同じ時期のほかの変化"],
+    ["keepDoing", "続けること"], ["revise", "見直すこと"], ["nextItem", "次に確かめること"], ["tell", "本人への伝え方"], ["handover", "引継ぎ担当"], ["disagree", "意見が異なる点・残した複数の解釈"]];
+  const D_LABELS = { point: "時点", period: "比較する期間", nextCheck: "次の確認日", confirm: "本人の確認状況", ...Object.fromEntries(D4_FIELDS),
+    ...Object.fromEntries(ASPECTS.flatMap(([a]) => [[`${a}_from`, `${a}：出発点`], [`${a}_now`, `${a}：現在`], [`${a}_ev`, `${a}：根拠の出来事ID`], [`${a}_check`, `${a}：本人への確認と不確かさ`]])) };
+  const dView = (q) => (store.d.dReviews || {})[q.id] || {};
+  const dReview = (q) => ((store.d.dReviews ||= {})[q.id] ||= { q: q.id, history: [] });
   function stepBody(step, q) {
     const needQ = `<p class="empty">先に「今回の問いを選ぶ」で問いを選んでください。空欄のまま進んでもかまいません。</p>`;
     switch (step.id) {
@@ -544,27 +572,67 @@
         if (!q) return needQ;
         const p = (store.d.startPoints || {})[q.id] || {};
         const evs = T.events().filter((e) => !e.q || e.q === q.id);
+        const dr = dView(q);
         return `<div class="three-col">
           <section class="box" aria-labelledby="d1a"><h3 class="box-h" id="d1a">出発点</h3>${START_KEYS.map(([k, l]) => `<p><span class="k">${esc(l)}</span><br>${unset(p[k])}</p>`).join("")}</section>
           <section class="box" aria-labelledby="d1b"><h3 class="box-h" id="d1b">試したとき（${evs.length}件）</h3>${evs.map((e) => `<p><b>${fmtDate(e.date)}</b> ${esc(e.change || "")}<br>本人：${unset(e.expression, "未記入")}</p>`).join("") || '<p class="empty">記録はまだありません。</p>'}</section>
           <section class="box" aria-labelledby="d1c"><h3 class="box-h" id="d1c">そのあと</h3>${evs.flatMap((e) => T.followupsOf(e).map((f) => `<p><b>${f.date ? fmtDate(f.date) : fmtDate(e.date)}</b> 本人の様子：${unset(f.person, "未記入")}<br>自分に残ったこと：${unset(f.self, "未記入")}</p>`)).join("") || '<p class="empty">追記はまだありません。</p>'}</section>
-        </div>`;
+        </div>
+        ${researchStopped() ? blocked() : `<form id="stepForm" class="evt" data-draft="guide:D1:${q.id}">
+          <div class="row3"><label>時点<select name="point">${["", "2回目", "3回目", "追跡", "その他"].map((x) => `<option value="${x}" ${dr.point === x ? "selected" : ""}>${x || "選ばない"}</option>`).join("")}</select></label>
+            <label>比較する期間<input name="period" value="${esc(dr.period || "")}" placeholder="例: 出発点の2週間と、試した後の2週間" autocomplete="off"></label></div>
+          <p class="note">出発点の記録が乏しいときは、A2 で「比較困難」「遡及的な記録」と残します。</p></form>`}`;
       }
       case "D2": {
         if (!q) return needQ;
         if (researchStopped()) return blocked();
+        const dr = dView(q), evs = T.events().filter((e) => !e.q || e.q === q.id);
+        return `<form id="stepForm" class="evt" data-draft="guide:D2:${q.id}">
+          <p class="note">観点は必要なものだけ使います。空欄は「未確認」のまま残ります。発話の量や拒否の少なさだけで良し悪しを決めません。</p>
+          <datalist id="evIds">${evs.map((e) => `<option value="${e.id}">${fmtDate(e.date)} の記録</option>`).join("")}</datalist>
+          ${ASPECTS.map(([a, hint], i) => `<fieldset class="aspect"><legend>${esc(a)}</legend><p class="note" id="ah-${i}">${esc(hint)}</p>
+            <div class="two-col"><label>出発点<textarea name="${a}_from" rows="2" aria-describedby="ah-${i}">${esc(dr[`${a}_from`] || "")}</textarea></label>
+              <label>現在<textarea name="${a}_now" rows="2" aria-describedby="ah-${i}">${esc(dr[`${a}_now`] || "")}</textarea></label></div>
+            <div class="two-col"><label>根拠の出来事ID<input name="${a}_ev" list="evIds" value="${esc(dr[`${a}_ev`] || "")}" placeholder="例: E1, C1008" autocomplete="off"></label>
+              <label>本人への確認と不確かさ<input name="${a}_check" value="${esc(dr[`${a}_check`] || "")}" autocomplete="off"></label></div></fieldset>`).join("")}
+          </form>`;
+      }
+      case "D3": {
+        if (!q) return needQ;
+        if (researchStopped()) return blocked();
         const evs = T.events().filter((e) => !e.q || e.q === q.id);
         const revs = (store.d.revisions || []).filter((r) => r.q === q.id);
-        return `${revs.length ? `<h3>これまでの見直し</h3><ul>${revs.map((r) => `<li>${stamp(r.at)} 今のところの見方：${unset(r.view)}／理由：${unset(r.why)}／もとの記録：${esc(r.src || "未指定")}</li>`).join("")}</ul>` : ""}
-          <form id="stepForm" class="evt" data-draft="guide:D2:${q.id}">
+        return `${revs.length ? `<h3>これまでの見直し</h3><ul>${revs.map((r) => `<li>${stamp(r.at)} ${r.keep ? `${esc(r.keep)}・` : ""}今のところの見方：${unset(r.view)}／理由：${unset(r.why)}／もとの記録：${esc(r.src || "未指定")}</li>`).join("")}</ul>` : ""}
+          <form id="stepForm" class="evt" data-draft="guide:D3:${q.id}">
+          <fieldset><legend>これまでの見方をどうしたか</legend>${["維持", "修正", "保留"].map((x) => `<label class="radio"><input type="radio" name="keep" value="${x}"> ${x}</label>`).join("")}</fieldset>
           <label>今のところの見方<textarea name="view" rows="2"></textarea></label>
           <label>そう考えた理由・変えた理由<textarea name="why" rows="2"></textarea></label>
           <label>もとの記録<select name="src"><option value="">選ばない</option>${evs.map((e) => `<option value="${e.id}">${fmtDate(e.date)} の記録（${e.id}）</option>`).join("")}<option value="${M.info["場面ID"]}">会議で見た場面（${M.info["場面ID"]}）</option></select></label>
           <label>まだ分からないこと<textarea name="unknown" rows="2"></textarea></label>
-          <label>支援で変えること<textarea name="changeSupport" rows="2"></textarea></label>
-          <details><summary>安心・表現・選択・拡大、ほかの変化も確かめる（必要なときだけ）</summary>
-            ${["安心", "表現", "選択", "拡大", "ほかの変化"].map((a) => `<label>${a}<textarea name="vp_${a}" rows="1"></textarea></label>`).join("")}
-          </details></form>
+          <label>支援・環境を何から何へ変えたか<textarea name="changeSupport" rows="2"></textarea></label>
+          <label>ライフストーリーの修正（加えたこと・直したこと）<textarea name="lsChange" rows="2"></textarea></label>
+          </form>
+`;
+      }
+      case "D4": {
+        if (!q) return needQ;
+        if (researchStopped()) return blocked();
+        const dr = dView(q), f = (k, l, rows = 1, ph = "") => `<label>${l}<textarea name="${k}" rows="${rows}" ${ph ? `placeholder="${ph}"` : ""}>${esc(dr[k] || "")}</textarea></label>`;
+        return `<form id="stepForm" class="evt" data-draft="guide:D4:${q.id}">
+          <fieldset><legend>負担・満足や信頼・別の説明</legend>
+            <p class="note">本人・家族・支援者の見方は、分けて残します。</p>
+            <div class="row3">${f("burden_person", "本人の見方")}${f("burden_family", "家族の見方")}${f("burden_staff", "支援者の見方")}</div>
+            <div class="two-col">${f("recTime", "記録にかかった時間", 1, "例: 1回5分ほど")}${f("concurrent", "同じ時期のほかの変化", 1, "体調・服薬・職員配置・家族との接触など")}</div>
+          </fieldset>
+          <fieldset><legend>続けること・見直すこと・次に確かめること</legend>
+            ${f("keepDoing", "続けること")}${f("revise", "見直すこと")}${f("nextItem", "次に確かめること")}
+            <div class="row3"><label>本人への伝え方<input name="tell" value="${esc(dr.tell || "")}" autocomplete="off"></label>
+              <label>引継ぎ担当<input name="handover" value="${esc(dr.handover || "")}" autocomplete="off"></label>
+              <label>次の確認日<input type="date" name="nextCheck" value="${esc(dr.nextCheck || "")}"></label></div>
+            <fieldset><legend>本人の確認状況</legend>${CONFIRM_STATES.map((x) => `<label class="radio"><input type="radio" name="confirm" value="${x}" ${dr.confirm === x ? "checked" : ""}> ${x}</label>`).join("")}
+              <p class="note">無反応から自動で選びません。選ばなければ空欄のままです。</p></fieldset>
+            ${f("disagree", "意見が異なる点・残した複数の解釈", 2)}
+          </fieldset></form>
           <p class="row-btns"><a class="btn" href="${PQ}/guide?step=A1">次の問いを選ぶ</a><a class="btn" href="${PQ}/guide?step=B3">計画を見直す</a></p>`;
       }
     }
@@ -577,7 +645,9 @@
     B1: "確かめ方の例：「はい／いいえ／あとで」のカードを示し、指さしを待った。",
     B3: "止める条件の例：顔をそむける、手を払うなど、本人がいつも示す「いや」のサインが出たとき。",
     C1: "「楽しそう」などの印象ではなく、見たこと・聞いたことを書きます。",
-    D2: "理由には、どの記録のどの様子からそう考えたかを書きます。",
+    D2: "選択の例：出発点「外出は職員が決めた時間で終えていた」→現在「本人が『戻る』のカードで終える時を選んだ」。根拠 E1。本人に写真で確かめ、『また』を示した（本人と確認できた）。",
+    D3: "理由には、どの記録のどの様子からそう考えたかを書きます。",
+    D4: "次に確かめることの例：終える時を選べる条件が続いているか、外出の長さ・場所・気温と本人の表現を、2週間後に確かめる。",
   };
   // commit what is filled in; blanks stay 未確認
   function commitStep(step, f) {
@@ -592,14 +662,22 @@
       return `${n.kind}として残しました`;
     }
     if (step.id === "A1") {
-      if (!v.pick) return "";
-      let target;
-      if (v.pick === "own") { if (!v.own) return "問いの文が空欄のため、追加しませんでした"; target = addQuestion({ text: v.own, proposer: v.proposer }); }
-      else if (v.pick.startsWith("meeting:")) { const mq = M.questions.find((x) => String(x["問ID"]) === v.pick.slice(8)); target = addQuestion({ text: mq["場面別の問い"], source: v.pick, proposer: v.proposer || "会議（模擬）" }); }
-      else if (QG?.questions.some((g) => g.id === v.pick)) { target = addQuestion({ text: QG.questions.find((g) => g.id === v.pick).text, source: v.pick, proposer: v.proposer || "支援者（AI の候補から）" }); }
-      else target = store.d.personQs.find((x) => x.id === v.pick);
-      store.d.currentQ = target.id;
-      return `今回の問いを ${target.id} にしました`;
+      const picks = [].concat(v.pick || []);
+      const chosen = [];
+      for (const p of picks) {
+        let target = store.d.personQs.find((x) => x.id === p);
+        if (!target && p.startsWith("meeting:")) { const mq = M.questions.find((x) => String(x["問ID"]) === p.slice(8)); target = addQuestion({ text: mq["場面別の問い"], source: p, proposer: v.proposer || "会議（模擬）" }); }
+        else if (!target) { const g = QG?.questions.find((x) => x.id === p); if (g) target = addQuestion({ text: g.text, source: p, proposer: v.proposer || "支援者（AI の候補から）" }); }
+        if (target) chosen.push(target);
+      }
+      if (v.own) chosen.push(addQuestion({ text: v.own, proposer: v.proposer }));
+      // choosing and un-choosing are kept in each question's history; nothing is deleted
+      for (const x of store.d.personQs) {
+        const want = chosen.includes(x) ? "選んだ" : "";
+        if ((isChosen(x) ? "選んだ" : "") !== want || x.chosen === undefined) applyChanges(x, { chosen: want }, want ? "今回の問いに選んだ" : "今回の問いから外した");
+      }
+      if (!chosen.some((x) => x.id === store.d.currentQ)) { if (chosen.length) store.d.currentQ = chosen[0].id; else delete store.d.currentQ; }
+      return chosen.length ? `今回の問いを ${chosen.length}件にしました（${chosen.map((x) => x.id).join("、")}）` : "今回の問いは、まだ選ばれていません";
     }
     if (step.id === "A2" && q) { (store.d.startPoints ||= {})[q.id] = { ...(store.d.startPoints[q.id] || {}), ...v, at: nowIso() }; return "出発点を保存しました"; }
     if (step.id === "B1") {
@@ -617,7 +695,11 @@
       store.d.plans.push({ id, q: q.id, meeting: "", ...vals, change: `${v.from} → ${v.to}`, at: nowIso(), history: [{ at: nowIso(), what: "決めた", why: "" }] });
       return `計画 ${id} を決めました`;
     }
-    if (step.id === "D2" && q && !researchStopped()) {
+    if (["D1", "D2", "D4"].includes(step.id) && q && !researchStopped()) {
+      const n = applyChanges(dReview(q), v, `振り返り（${step.title}）`);
+      return n ? `${step.title}を残しました（${n}項目）` : "";
+    }
+    if (step.id === "D3" && q && !researchStopped()) {
       if (!Object.values(v).some(Boolean)) return "";
       (store.d.revisions ||= []).push({ q: q.id, ...v, at: nowIso(), by: T.role() });
       return "見直しを残しました";
@@ -681,19 +763,6 @@
   // ダッシュボード #/p/P001/overview — display only: anyone can see where the conference stands.
   // No forms or editing controls here; changes are made on the case screens.
   // =====================================================================
-  function nextItems(q, pl) {
-    const out = [];
-    const hp = T.healthPending().length;
-    if (hp) out.push({ text: `身体の変化 ${hp}件の受診・対応を確かめる`, owner: "看護の担当（模擬の割当：高橋）", date: "" });
-    if (pl) out.push({ text: `試すこと（計画 ${pl.id}）を確かめる`, owner: pl.owner, date: pl.nextCheck || pl.afterglowDate || "" });
-    for (const x of qsActive().filter((x) => x.nextCheck || x.owner)) out.push({ text: `問い ${x.id} を確かめる`, owner: x.owner, date: x.nextCheck || "" });
-    if (q && !lastConsent("参加", q)) out.push({ text: "本人の参加の意思を確かめる", owner: "", date: "" });
-    if (q && !lastConsent("記録", q)) out.push({ text: "本人の記録の意思を確かめる", owner: "", date: "" });
-    for (const e of T.events().filter((x) => !x.stopped && !T.followupsOf(x).length).slice(-3)) out.push({ text: `${fmtDate(e.date)} の記録に「そのあと」を追記する`, owner: e.recorder, date: "" });
-    const fl = Object.keys(store.d.reviewFlags || {}).filter((k) => !/本人と確認/.test(store.d.reviewFlags[k].status || ""));
-    if (fl.length) out.push({ text: `本人が「ちがう」とした記述 ${fl.length}件を本人と確かめる`, owner: "", date: "" });
-    return out;
-  }
   function renderOverview() {
     T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="${PQ}">P001</a> › ダッシュボード`;
     const q = curQ(), pl = activePlan(q), stage = stageNow();
@@ -702,6 +771,7 @@
     const stopCount = Object.keys(STOP_INFO).map((k) => [k, stops.filter((x) => x.kind === k).length + evs.filter((e) => e.stopped && e.stopKind === k).length]).filter(([, n]) => n);
     const sp = q ? (store.d.startPoints || {})[q.id] : null;
     const revs = (store.d.revisions || []).filter((r) => !q || r.q === q.id);
+    const dr = q ? (store.d.dReviews || {})[q.id] : null;
     const flags = Object.values(store.d.reviewFlags || {});
     const checks = store.d.personChecks || [];
     const rs = store.d.researchStop;
@@ -709,7 +779,7 @@
     const kv = (rows) => `<dl class="tile-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
     const consentText = (kind) => { const c = lastConsent(kind, q); return c ? `${esc(c.result)}<span class="note">（${stamp(c.at).slice(0, 10)}${c.method ? `・${esc(c.method)}` : ""}）</span>` : '<span class="unset">まだ確かめていない</span>'; };
     const ps = lifePeriods(), notes = store.d.lifeNotes;
-    const nexts = nextItems(q, pl);
+    const nexts = T.tasks().filter((t) => t.status !== "済"); // same list as 次にすること (d/next), shown without editing
     T.app().innerHTML = `
       <div class="dash-a4 dash-view">
         <div class="dash-head compact">
@@ -742,25 +812,25 @@
 
         <div class="dash-mid">
         <section class="panel story-strip" aria-labelledby="d-story">
-          <div class="tile-h"><h2 id="d-story">生活史</h2>
+          <div class="tile-h"><h2 id="d-story">ライフストーリー</h2>
             <span class="note">${T.LAYERS.map((l) => `<span class="layer-dot ld-${l.id}" aria-hidden="true"></span> ${l.name}`).join("　")}</span></div>
           <div class="dash-story"><div class="viz mini-viz" id="miniViz"></div><div>
           <p class="dash-periods">${ps.map((p) => `<span>${esc(periodLabel(p))} 記録 ${p.scenes.length}件</span>`).join("")}</p>
-          <p class="k">生活史で気づいたこと（${notes.length}件）</p>
+          <p class="k">ライフストーリーで気づいたこと（${notes.length}件）</p>
           ${notes.length ? `<ul class="lh-notes">${notes.slice(-3).map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : '<p class="empty">まだありません。</p>'}
           </div></div>
         </section>
         <section class="panel next-strip" aria-labelledby="d-next">
           <div class="tile-h"><h2 id="d-next">次にすること（${nexts.length}件）</h2></div>
           ${nexts.length ? `<table class="plain task-table"><caption class="sr-only">次にすること</caption>
-            <thead><tr><th scope="col">すること</th><th scope="col">担当</th><th scope="col">確認日</th></tr></thead>
-            <tbody>${nexts.map((t) => `<tr><th scope="row">${esc(t.text)}</th><td>${unset(t.owner, "未設定")}</td><td>${t.date ? esc(fmtDate(t.date)) : '<span class="unset">未設定</span>'}</td></tr>`).join("")}</tbody></table>` : '<p class="empty">いまはありません。</p>'}
+            <thead><tr><th scope="col">すること</th><th scope="col">担当</th><th scope="col">確認日</th><th scope="col">状態</th></tr></thead>
+            <tbody>${nexts.map((t) => `<tr><th scope="row">${esc(clip(t.text, 44))}</th><td>${unset(t.owner, "未設定")}${t.owner && t.ownerNote ? `<span class="note">（${esc(t.ownerNote)}）</span>` : ""}</td><td>${t.date ? esc(fmtDate(t.date)) : '<span class="unset">未設定</span>'}</td><td>${esc(t.status)}</td></tr>`).join("")}</tbody></table>${nexts.length > 5 ? `<p class="note print-only">ほか ${nexts.length - 5}件（画面ですべて見られます）</p>` : ""}` : '<p class="empty">いまはありません。</p>'}
         </section>
         </div>
 
         <div class="tile-row three">
           <section class="panel tile" aria-labelledby="d-q"><div class="tile-h"><h2 id="d-q">問い（${store.d.personQs.length}件）</h2></div>
-            ${store.d.personQs.length ? `<ul class="dash-list">${store.d.personQs.map((x) => `<li>${x.id === q?.id ? '<span class="badge ok">今回</span> ' : ""}${esc(clip(x.text, 48))}<span class="note">（${esc(x.id)}・${esc(x.status)}${x.decision ? `・${esc(x.decision)}` : ""}${x.owner ? `・担当 ${esc(x.owner)}` : ""}）</span></li>`).join("")}</ul>` : '<p class="empty">まだ選んでいません。</p>'}
+            ${store.d.personQs.length ? `<ul class="dash-list">${store.d.personQs.map((x) => `<li>${x.id === q?.id ? '<span class="badge ok">今回・いま取り組む</span> ' : isChosen(x) ? '<span class="badge ok">今回</span> ' : ""}${esc(clip(x.text, 48))}<span class="note">（${esc(x.id)}・${esc(x.status)}${x.decision ? `・${esc(x.decision)}` : ""}${x.owner ? `・担当 ${esc(x.owner)}` : ""}）</span></li>`).join("")}</ul>` : '<p class="empty">まだ選んでいません。</p>'}
             <p class="note">候補：会議の問い（模擬）${M.questions.length}件・AI の問い（採用済み）${(QG?.questions || []).filter((g) => store.d.qgenQ?.[g.id]?.v === "採用").length}件</p></section>
           <section class="panel tile" aria-labelledby="d-rec"><div class="tile-h"><h2 id="d-rec">日常の記録</h2></div>
             ${kv([["記録", `${evs.length}件`], ["そのあと", `${nFollow}件`], ["中止・見送り", stopCount.length ? stopCount.map(([k, n]) => `${esc(k)} ${n}`).join("・") : "なし"]])}
@@ -769,6 +839,8 @@
             ${kv([
               ["出発点", sp && (sp.now || sp.scene) ? esc(clip(sp.now || sp.scene, 40)) : '<span class="unset">未確認</span>'],
               ["今のところの見方", revs.length ? `${esc(clip(revs.slice(-1)[0].view || "", 40)) || '<span class="unset">未記入</span>'}<span class="note">（見直し ${revs.length}回）</span>` : '<span class="unset">まだ見直していない</span>'],
+              ["四つの観点", dr ? `${ASPECTS.filter(([x]) => dr[`${x}_from`] || dr[`${x}_now`]).map(([x]) => esc(x.replace("とその他の大切な変化", ""))).join("・") || '<span class="unset">未記入</span>'}${dr.point ? `<span class="note">（${esc(dr.point)}）</span>` : ""}` : '<span class="unset">まだ確かめていない</span>'],
+              ["本人の確認状況", dr?.confirm ? esc(dr.confirm) : '<span class="unset">未記入</span>'],
               ["本人と見た回答", `${checks.filter((c) => c.value).length}件`],
               ["本人の「ちがう」", flags.length ? `${flags.length}件（${[...new Set(flags.map((f) => f.status))].map(esc).join("・")}）` : "なし"],
             ])}</section>
@@ -781,17 +853,88 @@
   }
 
   // =====================================================================
+  // 事例をまたいで方法を見直す #/review (様式F: quarterly / year-end, across cases; no ranking of people)
+  // =====================================================================
+  const F_FIELDS = [
+    ["period", "対象期間", "input", ""], ["members", "参加した人と立場", "input", ""], ["cases", "対象事例数", "input", ""],
+    ["common", "共通していたことと異なっていたこと", "area", "どの条件のときに、何が起きたか。変化がない事例・予想と逆の事例・中止事例も含めます。"],
+    ["returnTo", "本人への返し方と確認状況", "area", "本人やピアから追加・訂正された見方を、本人にどう返し、どう確かめたか。"],
+    ["diff", "見解の相違", "area", ""], ["lack", "資料の不足", "area", ""], ["newView", "新しく生まれた観点", "area", ""],
+    ["imp_join", "改善：参加方法", "area", "技術を使わない工夫も含めます。"], ["imp_share", "改善：情報共有", "area", ""], ["imp_burden", "改善：記録負担", "area", ""],
+    ["imp_fix", "改善：本人による訂正", "area", ""], ["imp_src", "改善：出典の追跡", "area", ""],
+    ["owner", "改善担当", "input", ""], ["due", "期限", "date", ""], ["nextCheck", "次回確認", "date", ""], ["shareWith", "共有先と範囲", "input", "評議会等には、必要な範囲の仮名化・集約した資料だけを共有します。"],
+  ];
+  const F_GROUPS = [["基本", ["period", "members", "cases"]], ["共通していたことと異なっていたこと", ["common"]], ["本人やピアから追加・訂正された見方", ["returnTo", "diff", "lack", "newView"]],
+    ["カンファレンスと情報基盤をどう改善するか", ["imp_join", "imp_share", "imp_burden", "imp_fix", "imp_src"]], ["次の対応と共有の範囲", ["owner", "due", "nextCheck", "shareWith"]]];
+  function fFieldsHtml(r, key) {
+    const one = ([k, l, t, h]) => { const id = `${key}-${k}`, v = esc(r[k] || r.caseNotes?.[k] || "");
+      return `<label for="${id}">${l}</label>${t === "area" ? `<textarea id="${id}" name="${k}" rows="2" ${h ? `aria-describedby="${id}-h"` : ""}>${v}</textarea>` : `<input id="${id}" name="${k}" type="${t === "date" ? "date" : "text"}" value="${v}" autocomplete="off" ${h ? `aria-describedby="${id}-h"` : ""}>`}${h ? `<p class="note" id="${id}-h">${esc(h)}</p>` : ""}`; };
+    return F_GROUPS.map(([g, ks]) => `<fieldset><legend>${esc(g)}</legend>${ks.map((k) => one(F_FIELDS.find((f) => f[0] === k))).join("")}</fieldset>`).join("")
+      + `<fieldset><legend>事例ごとのメモ</legend><label for="${key}-case_P001">P001：本人ごとの問いと条件、試行と支援の変更、暮らしの変化と根拠、負担・不明点・別の説明</label><textarea id="${key}-case_P001" name="case_P001" rows="3">${esc(r.case_P001 || "")}</textarea></fieldset>`;
+  }
+  function caseMaterial() {
+    if (researchStopped()) return '<p class="notice stop">P001 は研究記録を止めているため、材料に含めません。</p>';
+    const qs = qsChosen(), dr = curQ() ? dView(curQ()) : {}, pls = store.d.plans.filter((p) => !p.stopped);
+    const stops = (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開");
+    const aspects = ASPECTS.filter(([a]) => dr[`${a}_from`] || dr[`${a}_now`]);
+    return `<div class="table-wrap"><table class="plain"><caption>事例ごとの材料（記録から自動で集めた参考。評価や順位ではありません）</caption>
+      <thead><tr><th scope="col">事例ID</th><th scope="col">本人ごとの問いと条件</th><th scope="col">試行と支援の変更</th><th scope="col">暮らしの変化と根拠</th><th scope="col">負担・不明点・別の説明</th></tr></thead>
+      <tbody><tr><th scope="row">P001 <span class="badge mock">架空</span></th>
+        <td>${qs.length ? qs.map((q) => esc(clip(q.text, 30))).join("<br>") : '<span class="unset">未選択</span>'}<br><span class="note">参加の意思：${esc(lastConsent("参加", curQ())?.result || "まだ確かめていない")}</span></td>
+        <td>${pls.length ? pls.map((p) => esc(clip(splitChange(p).to || "", 30))).join("<br>") : '<span class="unset">なし</span>'}<br><span class="note">見直し ${(store.d.revisions || []).length}回</span></td>
+        <td>${aspects.length ? aspects.map(([a]) => `${esc(a.replace("とその他の大切な変化", ""))}：${esc(clip(dr[`${a}_now`] || "", 24))}${dr[`${a}_ev`] ? `（${esc(dr[`${a}_ev`])}）` : ""}`).join("<br>") : '<span class="unset">未記入</span>'}</td>
+        <td>${dr.burden_person || dr.burden_staff || dr.concurrent ? esc(clip([dr.burden_person, dr.burden_staff, dr.concurrent].filter(Boolean).join("／"), 40)) : '<span class="unset">未記入</span>'}<br><span class="note">中止・見送り ${stops.length}件</span></td></tr></tbody></table></div>`;
+  }
+  function renderCrossReview() {
+    if (staffOnly()) return;
+    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › 事例をまたいで方法を見直す`;
+    const rs = (store.d.crossReviews ||= []);
+    T.app().innerHTML = `
+      <div class="case">
+        <div class="case-head"><div class="case-title"><h1 id="caseH" tabindex="-1">事例をまたいで方法を見直す</h1><span class="note">様式F・四半期と年度末・<span class="badge mock">架空のデータ</span></span></div></div>
+        <section class="panel" aria-labelledby="fLead"><h2 id="fLead" class="sr-only">この画面について</h2>
+          <p>個人の順位をつけず、参加と変化を支えた条件を検討します。本人と共有する資料は分かりやすい形で作ります。研究データと職員の省察を人事評価へ流用しません。</p>
+          ${caseMaterial()}</section>
+        ${rs.length ? `<section aria-labelledby="fPast"><h2 class="sub-h" id="fPast">これまでの見直し（${rs.length}件）</h2>${rs.slice().reverse().map((r) => `<details class="card-like" id="fr-${r.id}"><summary>${esc(r.id)}・${esc(r.period || "対象期間 未記入")}・${stamp(r.at)}</summary>
+            <form class="evt f-edit" data-f="${r.id}" data-draft="cross:${r.id}">${fFieldsHtml(r, r.id)}
+              <div class="row-btns"><button class="btn primary" type="submit">保存する<span class="sr-only">（${esc(r.id)}）</span></button>${lastUndoable(r) ? `<button class="btn" type="button" data-undo-f="${r.id}">直前の変更を取り消す<span class="sr-only">（${esc(r.id)}）</span></button>` : ""}</div></form>
+            <details><summary>履歴<span class="sr-only">（${esc(r.id)}）</span></summary>${historyHtml(r, { ...Object.fromEntries(F_FIELDS.map(([k, l]) => [k, l])), case_P001: "P001 のメモ" })}</details></details>`).join("")}</section>` : ""}
+        <section class="panel" aria-labelledby="fNew"><h2 id="fNew">新しく見直す</h2>
+          <form id="fNewForm" class="evt" data-draft="cross:new">${fFieldsHtml({ cases: "1" }, "new")}
+            <p class="note">書いた欄だけ残します。空欄は「未記入」のままです。</p>
+            <div class="row-btns"><button class="btn primary" type="submit">見直しを残す</button></div></form></section>
+      </div>`;
+    bindDrafts(T.app());
+    const after = (sel, msg) => { store.save(); renderCrossReview(); const el = $(sel); if (el) { if (el.tagName === "DETAILS") el.open = true; el.focus(); } T.announce(msg); };
+    $("#fNewForm").onsubmit = (e) => {
+      e.preventDefault();
+      const v = formObj(e.target);
+      if (!Object.entries(v).some(([k, x]) => x && !(k === "cases" && x === "1"))) { T.announce("書いた欄がないため、残しませんでした"); return; }
+      const r = { id: `F${rs.length + 1}`, ...v, at: nowIso(), by: T.role(), history: [{ at: nowIso(), what: "残した", why: "" }] };
+      rs.push(r); clearDraft("cross:new");
+      after(`#fr-${r.id} summary`, `見直し ${r.id} を残しました`);
+    };
+    T.app().querySelectorAll(".f-edit").forEach((f) => (f.onsubmit = (e) => {
+      e.preventDefault();
+      const r = rs.find((x) => x.id === f.dataset.f), n = applyChanges(r, formObj(f), "直した");
+      clearDraft(f.dataset.draft);
+      after(`#fr-${r.id} summary`, n ? `${r.id} を保存しました` : "変更はありませんでした");
+    }));
+    T.app().querySelectorAll("[data-undo-f]").forEach((b) => (b.onclick = () => { const r = rs.find((x) => x.id === b.dataset.undoF); undo(r); clearDraft(`cross:${r.id}`); after(`#fr-${r.id} summary`, `${r.id} の直前の変更を取り消しました`); }));
+  }
+
+  // =====================================================================
   // 一覧で編集 #/p/P001/list
   // =====================================================================
   function qRowHtml(q) {
     const src = sourceOf(q), cur = curQ()?.id === q.id;
     return `<article class="edit-card ${cur ? "current" : ""}" id="q-${q.id}" tabindex="-1" aria-labelledby="qh-${q.id}">
-      <h3 id="qh-${q.id}">${esc(q.id)} ${cur ? '<span class="badge ok">今回の問い</span>' : ""} <span class="note">出典：${esc(src.label)}・${esc(q.status)}</span></h3>
+      <h3 id="qh-${q.id}">${esc(q.id)} ${cur ? '<span class="badge ok">今回の問い（いま取り組む）</span>' : isChosen(q) ? '<span class="badge ok">今回の問い</span>' : ""} <span class="note">出典：${esc(src.label)}・${esc(q.status)}</span></h3>
       <div class="decide" role="group" aria-label="${esc(q.id)} の採否">
         <span class="k">採否</span>
         <button class="btn small" data-decide="${q.id}" data-v="採用" aria-pressed="${q.decision === "採用"}">採用<span class="sr-only">（${esc(q.id)}）</span></button>
         <button class="btn small" data-decide="${q.id}" data-v="却下" aria-pressed="${q.decision === "却下"}">却下<span class="sr-only">（${esc(q.id)}）</span></button>
-        ${cur ? "" : `<button class="btn small" data-cur="${q.id}">今回の問いにする<span class="sr-only">（${esc(q.id)}）</span></button>`}
+        ${cur ? "" : `<button class="btn small" data-cur="${q.id}">${isChosen(q) ? "いま取り組む問いにする" : "今回の問いに加えて取り組む"}<span class="sr-only">（${esc(q.id)}）</span></button>`}
       </div>
       <form class="evt q-edit" data-q="${q.id}" data-draft="list:q:${q.id}">
         <label>問いの文（文章を直す）<textarea name="text" rows="2">${esc(q.text)}</textarea></label>
@@ -846,6 +989,28 @@
         <dl class="kv"><dt>もとの文</dt><dd>${esc(n.orig?.text || n.text)}</dd></dl>${historyHtml(n, { text: "気づいたこと" })}</details>
     </article>`;
   }
+  // 振り返り（様式D）: the same record as guide D1/D2/D4
+  function dRowHtml(q) {
+    const dr = dView(q), v = (k) => esc(dr[k] || "");
+    const inp = (k, type = "text") => `<label>${esc(D_LABELS[k])}<input name="${k}" type="${type}" value="${v(k)}" autocomplete="off"></label>`;
+    const area = (k) => `<label>${esc(D_LABELS[k])}<textarea name="${k}" rows="1">${v(k)}</textarea></label>`;
+    return `<article class="edit-card" id="dr-${q.id}" tabindex="-1" aria-labelledby="drh-${q.id}">
+      <h3 id="drh-${q.id}">${esc(q.id)} の振り返り <span class="note">${esc(clip(q.text, 40))}</span></h3>
+      ${researchStopped() ? blocked() : `<form class="evt d-edit" data-dq="${q.id}" data-draft="list:d:${q.id}">
+        <div class="two-col"><label>時点<select name="point">${["", "2回目", "3回目", "追跡", "その他"].map((x) => `<option value="${x}" ${dr.point === x ? "selected" : ""}>${x || "選ばない"}</option>`).join("")}</select></label>
+          ${inp("period")}</div>
+        <details><summary>四つの観点（D2）<span class="sr-only">（${esc(q.id)}）</span></summary>
+          ${ASPECTS.map(([a]) => `<fieldset class="aspect"><legend>${esc(a)}</legend><div class="two-col">${area(`${a}_from`)}${area(`${a}_now`)}</div><div class="two-col">${inp(`${a}_ev`)}${inp(`${a}_check`)}</div></fieldset>`).join("")}</details>
+        <details><summary>続けることと次に確かめること（D4）<span class="sr-only">（${esc(q.id)}）</span></summary>
+          ${D4_FIELDS.map(([k]) => area(k)).join("")}
+          ${inp("nextCheck", "date")}
+          <fieldset><legend>本人の確認状況</legend>${CONFIRM_STATES.map((x) => `<label class="radio"><input type="radio" name="confirm" value="${x}" ${dr.confirm === x ? "checked" : ""}> ${x}</label>`).join("")}</fieldset></details>
+        <p class="save-state note">${lastUndoable(dr) ? `保存済み（${stamp(lastUndoable(dr).at)}）` : "保存済み"}</p>
+        <div class="row-btns"><button class="btn primary" type="submit">保存する<span class="sr-only">（${esc(q.id)} の振り返り）</span></button>
+          ${lastUndoable(dr) ? `<button class="btn" type="button" data-undo-d="${q.id}">直前の変更を取り消す<span class="sr-only">（${esc(q.id)} の振り返り）</span></button>` : ""}</div></form>`}
+      <details><summary>履歴<span class="sr-only">（${esc(q.id)} の振り返り）</span></summary>${historyHtml(dr, D_LABELS)}</details>
+    </article>`;
+  }
   function flagsHtml() {
     const fl = Object.entries(store.d.reviewFlags || {});
     return `<section id="flags" tabindex="-1" aria-labelledby="flH"><h2 class="sub-h" id="flH">本人が「ちがう」と答えた記述（見直し対象 ${fl.length}件）</h2>
@@ -866,6 +1031,7 @@
     if (staffOnly()) return;
     T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="${PQ}">P001</a> › 一覧で編集`;
     const qs = store.d.personQs, pls = store.d.plans;
+    const dQs = qsActive().filter((q) => isChosen(q) || (store.d.dReviews || {})[q.id]);
     let bk = null; try { bk = localStorage.getItem(BACKUP); } catch (e) { bk = null; }
     T.app().innerHTML = `
       <div class="case">
@@ -876,8 +1042,11 @@
         <section aria-labelledby="lpH"><h2 class="sub-h" id="lpH">計画（${pls.length}件）</h2>
           ${pls.map(planRowHtml).join("") || '<p class="empty">まだありません。</p>'}
           <p class="note">模擬会議の計画 P1 は <a href="${T.detailHref("practice")}">記録の一覧</a> にあります。担当・確認日を持つ「次にすること」は <a href="${T.detailHref("next")}">次にすること</a> で直せます。</p></section>
-        <section aria-labelledby="lnH"><h2 class="sub-h" id="lnH">生活史で気づいたこと（${store.d.lifeNotes.length}件）</h2>
-          ${store.d.lifeNotes.map(noteRowHtml).join("") || `<p class="empty">まだありません。<a href="${PQ}/guide?step=A0">生活史をたどる</a></p>`}</section>
+        <section aria-labelledby="lnH"><h2 class="sub-h" id="lnH">ライフストーリーで気づいたこと（${store.d.lifeNotes.length}件）</h2>
+          ${store.d.lifeNotes.map(noteRowHtml).join("") || `<p class="empty">まだありません。<a href="${PQ}/guide?step=A0">ライフストーリーをたどる</a></p>`}</section>
+        <section aria-labelledby="ldH"><h2 class="sub-h" id="ldH">振り返り（D 振り返る）</h2>
+          ${dQs.map(dRowHtml).join("") || `<p class="empty">まだありません。今回の問いを選ぶと、ここで直せます。</p>`}
+          <p class="note">見方と支援の見直し（D3）は、残すたびに記録を重ねます。これまでの見直しは <a href="${PQ}/guide?step=D3">順番に進める</a> とダッシュボードで見られます。</p></section>
         ${flagsHtml()}
         <details class="card-like" id="storage"><summary>保存データ</summary>
           <p class="note">このブラウザの中だけに保存しています（キー ${esc(T.KEY)}）。外部には送りません。</p>
@@ -894,7 +1063,11 @@
       applyChanges(q, { decision: v }, v ? `${v}にした` : "採否を外した");
       after(`[data-decide="${q.id}"][data-v="${b.dataset.v}"]`, v ? `${q.id} を${v}にしました` : `${q.id} の採否を外しました`);
     }));
-    T.app().querySelectorAll("[data-cur]").forEach((b) => (b.onclick = () => { store.d.currentQ = b.dataset.cur; after(`#q-${b.dataset.cur}`, `今回の問いを ${b.dataset.cur} にしました`); }));
+    T.app().querySelectorAll("[data-cur]").forEach((b) => (b.onclick = () => {
+      const q = qs.find((x) => x.id === b.dataset.cur);
+      if (!isChosen(q)) applyChanges(q, { chosen: "選んだ" }, "今回の問いに選んだ");
+      store.d.currentQ = q.id; after(`#q-${q.id}`, `${q.id} をいま取り組む問いにしました`);
+    }));
     T.app().querySelectorAll(".q-edit").forEach((f) => (f.onsubmit = (e) => {
       e.preventDefault();
       const { why, ...v } = formObj(f), q = qs.find((x) => x.id === f.dataset.q);
@@ -919,6 +1092,14 @@
       clearDraft(f.dataset.draft);
       after(`#n-${n.id}`, c ? `${n.id} を保存しました` : "変更はありませんでした");
     }));
+    T.app().querySelectorAll(".d-edit").forEach((f) => (f.onsubmit = (e) => {
+      e.preventDefault();
+      if (researchStopped()) return;
+      const q = qs.find((x) => x.id === f.dataset.dq), n = applyChanges(dReview(q), formObj(f), "一覧で直した");
+      clearDraft(f.dataset.draft);
+      after(`#dr-${q.id}`, n ? `${q.id} の振り返りを保存しました` : "変更はありませんでした");
+    }));
+    T.app().querySelectorAll("[data-undo-d]").forEach((b) => (b.onclick = () => { const q = qs.find((x) => x.id === b.dataset.undoD); undo(dReview(q)); clearDraft(`list:d:${q.id}`); after(`#dr-${q.id}`, `${q.id} の振り返りの直前の変更を取り消しました`); }));
     T.app().querySelectorAll("[data-undo-n]").forEach((b) => (b.onclick = () => { const n = store.d.lifeNotes.find((x) => x.id === b.dataset.undoN); undo(n); clearDraft(`list:n:${n.id}`); after(`#n-${n.id}`, `${n.id} の直前の変更を取り消しました`); }));
     T.app().querySelectorAll(".flag-form").forEach((f) => (f.onsubmit = (e) => {
       e.preventDefault();
@@ -936,7 +1117,9 @@
   T.route(`${PQ}/guide`, "guide", "P001 順番に進める", (p) => renderGuide(p));
   T.route(`${PQ}/list`, "list", "P001 一覧で編集", (p) => renderList(p));
   T.route(`${PQ}/record`, "record", "P001 今日のことを記録する", (p) => renderRecord(p));
+  T.route("#/review", "review", "事例をまたいで方法を見直す", () => renderCrossReview());
   T.route(`${PQ}/overview`, "dash", "P001 ダッシュボード", () => { if (!staffOnly()) renderOverview(); });
   T.curQ = curQ;
+  Object.assign(T, { stageNow, stageName, stagesHtml, STAGES });
   T.researchStopped = researchStopped;
 })();

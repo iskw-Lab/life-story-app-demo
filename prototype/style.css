@@ -163,15 +163,6 @@ main { padding: 16px; max-width: 1600px; margin: 0 auto; }
 .kv dd { margin: 0; }
 .section-title { font-size: 15px; margin: 20px 0 8px; }
 
-/* stepper */
-.stepper { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
-.step { display: inline-flex; align-items: center; gap: 4px; }
-.step i {
-  width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); display: inline-block;
-}
-.step.done i { background: var(--ink-2); border-color: var(--ink-2); }
-.step.now i { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
-.step + .step::before { content: ""; width: 14px; height: 1px; background: var(--axis); margin-right: 4px; }
 
 /* dashboard */
 .dash-head {
@@ -872,3 +863,10 @@ form.evt input[type="radio"], form.evt input[type="checkbox"] { width: 20px; hei
   .dash-view .task-table th, .dash-view .task-table td { padding: 2px 6px; }
 }
 .dash-mid { display: grid; gap: 10px; }
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .dash-view .next-strip tbody tr:nth-child(n+6) { display: none; }
+  .dash-view .task-table td .note { display: none; }
+  .dash-view .task-table td, .dash-view .task-table thead th { white-space: nowrap; }
+}
