@@ -172,7 +172,7 @@
     const chosen = store.d.personQs.find((p) => p.source === q.id);
     const noAns = (Q.status.checks?.no_answer || []).find((x) => x.id === q.id);
     const chainOk = Q.status.checks?.chain?.[q.id];
-    return `<article class="qsec" id="qg-${q.id}" aria-labelledby="qgh-${q.id}">
+    return `<article class="qsec" id="qg-${q.id}" tabindex="-1" aria-labelledby="qgh-${q.id}">
       <p class="q-kind">${esc(QTYPE[q.qtype])}（${esc(q.id)}）<span class="badge cand">AI による推定の候補</span>${q.related_q1 ? ` <span class="note">結び付く問い①：${esc(q.related_q1)}</span>` : ""}
         ${stale ? ' <span class="badge stop">古い（根拠が直された）</span>' : ""}${c.patched ? ' <span class="badge human">人が修正</span>' : ""}</p>
       <h3 class="q-title" id="qgh-${q.id}">${esc(c.text)}</h3>
@@ -182,7 +182,7 @@
         <a class="btn small" href="${href("node=" + encodeURIComponent(q.id))}">${esc(q.id)}の根拠をたどる</a>
         <button class="btn small" data-qg="${q.id}" data-v="採用" aria-pressed="${stt?.v === "採用"}">${esc(q.id)}を採用</button>
         <button class="btn small" data-qg="${q.id}" data-v="却下" aria-pressed="${stt?.v === "却下"}">${esc(q.id)}を却下</button>
-        ${chosen ? `<span class="badge ok">本人と確かめたいことの候補にした（${esc(chosen.id)}）</span>` : `<button class="btn small" data-qpick="${q.id}" ${stt?.v === "採用" ? "" : "disabled"} aria-describedby="pickNote">${esc(q.id)}を本人と確かめたいことの候補にする</button>`}
+        ${chosen ? `<span class="badge ok">${(chosen.chosen ?? (chosen.id === store.d.currentQ ? "選んだ" : "")) === "選んだ" ? "今回の問いに選んでいます" : "本人と確かめたいことの候補にした"}（${esc(chosen.id)}）</span> <a class="btn small" href="#/p/${PID}/guide?step=A1">「今回の問いを選ぶ」で選ぶ・外す<span class="sr-only">（${esc(q.id)}）</span></a>` : `<button class="btn small" data-qpick="${q.id}" ${stt?.v === "採用" ? "" : "disabled"} aria-describedby="pickNote">${esc(q.id)}を本人と確かめたいことの候補にする</button>`}
       </div>
       ${stt ? `<p class="q-state" role="status">状態：<b>${esc(stt.v)}</b>（${esc(stt.who || "")}）</p>` : ""}
     </article>`;
@@ -246,7 +246,7 @@
     const ansBad = (ck.no_answer || []).filter((x) => x.has_answer).map((x) => x.id);
     const J = Q.judgments;
     return `
-      <p class="note">ライフヒストリー全体から、S0〜S11 の流れで支援者が考え続けるための問いを作ります。問いは支援者が考える材料です。本人と確かめたいこと（1〜3個）は、採用した問いを手がかりに0回目に本人と選びます。会議資料や本人向けの画面に全件は並べません。</p>
+      <p class="note">ライフストーリー全体から、S0〜S11 の流れで支援者が考え続けるための問いを作ります。問いは支援者が考える材料です。本人と確かめたいこと（1〜3個）は、採用した問いを手がかりに0回目に本人と選びます。会議資料や本人向けの画面に全件は並べません。</p>
       <p><span class="badge cand">AI による推定の候補</span> <span class="badge mock">架空のシーズデータ</span> <span class="note">実行 ${esc(Q.run_id)}・${esc(Q.model)}・${esc(Q.created.slice(0, 10))}。文はすべてマスク後のもの（［母］［職員A］［施設A］など）。置換表はこの画面にはありません。</span></p>
       ${stale.size ? `<p class="field-warn" role="status">人のパッチにより、${[...stale].map((s) => esc(s)).join("・")} に「古い」印が付いています。再実行は人が指示します。</p>
         <p><button class="btn small" id="rerunBtn">再実行を指示する（記録だけ）</button> <span class="note">指示 ${store.d.qgenRerun.length}件。実際の再実行は <code>scripts/generate_questions.py</code> で行い、上流の修正内容（理由を含む）を添えます。</span></p>` : ""}
@@ -270,13 +270,13 @@
 
   // ---------------- render & events ----------------
   function render(params) {
-    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001 ダッシュボード</a> › 問い生成の流れ`;
+    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › 問い生成の流れ`;
     const body = !Q ? `<p class="empty">問い生成の結果がまだありません。<code>scripts/generate_questions.py</code> を実行すると <code>prototype/data/qgen.js</code> ができます。</p>`
       : params.node ? nodePage(params.node) : mainPage();
     T.app().innerHTML = `<div class="detail-page">
       <div class="dash-head compact"><h1>P001 問い生成の流れ</h1><span style="flex:1"></span>
         <a class="btn small" href="#/p/${PID}/d/start">出発点と確かめたいこと</a>
-        <a class="btn small" href="#/p/${PID}">← ダッシュボードへ戻る</a></div>
+        <a class="btn small" href="#/p/${PID}">← P001 の最初に戻る</a></div>
       <section class="panel detail-body">${body}</section></div>`;
     bind(params);
     if (params.at) document.getElementById(params.at)?.focus();
