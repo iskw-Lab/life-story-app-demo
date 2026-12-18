@@ -20,6 +20,7 @@
   store.d.plans ||= [];
   store.d.drafts ||= {};
   store.d.consents ||= [];
+  store.d.lifeNotes ||= [];
 
   // ---------- small helpers ----------
   const PQ = `#/p/${PID}`;
@@ -82,9 +83,9 @@
     return true;
   }
   T.applyChanges = applyChanges;
-  const FIELD_NAME = { text: "問いの文", easy: "本人に尋ねる言葉", owner: "担当", nextCheck: "確認日", from: "いまの関わり", to: "変えること", place: "場所", when: "時期", stop: "止める条件", consent: "試す意思の確かめ方", date: "日付", time: "時刻", recorder: "記録した人", status: "状態" };
-  const historyHtml = (obj) => (obj.history || []).length ? `<ol class="hist">${obj.history.map((h) => `<li${h.undone ? ' class="undone"' : ""}>${stamp(h.at)} ${esc(h.what)}${h.why ? `（${esc(h.why)}）` : ""}${h.undone ? " <span class=\"badge\">取り消し済み</span>" : ""}
-      ${h.changes ? `<ul>${h.changes.map((c) => `<li>${esc(FIELD_NAME[c.field] || c.field)}：「${esc(c.before) || "空欄"}」→「${esc(c.after) || "空欄"}」</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : '<p class="empty">まだ変更はありません。</p>';
+  const FIELD_NAME = { text: "問いの文", easy: "本人に尋ねる言葉", owner: "担当", nextCheck: "確認日", from: "いまの関わり", to: "変えること", place: "場所", when: "時期", stop: "止める条件", consent: "試す意思の確かめ方", date: "日付", time: "時刻", recorder: "記録した人", status: "状態", kind: "種類", who: "だれの見方か", src: "もとの記録ID" };
+  const historyHtml = (obj, names = {}) => (obj.history || []).length ? `<ol class="hist">${obj.history.map((h) => `<li${h.undone ? ' class="undone"' : ""}>${stamp(h.at)} ${esc(h.what)}${h.why ? `（${esc(h.why)}）` : ""}${h.undone ? " <span class=\"badge\">取り消し済み</span>" : ""}
+      ${h.changes ? `<ul>${h.changes.map((c) => `<li>${esc(names[c.field] || FIELD_NAME[c.field] || c.field)}：「${esc(c.before) || "空欄"}」→「${esc(c.after) || "空欄"}」</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : '<p class="empty">まだ変更はありません。</p>';
 
   // ---------- stage (A–D) ----------
   const STAGES = [
@@ -94,6 +95,7 @@
     { id: "D", name: "振り返る", phase: "2回目・まとめ・追跡" },
   ];
   const STEPS = [
+    { id: "A0", stage: "A", title: "生活史をたどる", purpose: "生まれてから今までを、住まいの時期ごとにたどります。本人が表したこと、変わったこと、まだ分からないことを見つけて残します。" },
     { id: "A1", stage: "A", title: "今回の問いを選ぶ", purpose: "本人が大切にしていること、具体的な場面、本人の表現から、今回の問いを一つ選びます。" },
     { id: "A2", stage: "A", title: "出発点を残す", purpose: "問いを選んだときの様子を残し、あとで比べられるようにします。" },
     { id: "B1", stage: "B", title: "参加と記録の意思を確かめる", purpose: "参加するかと、記録してよいかを、別々に確かめます。" },
@@ -137,6 +139,7 @@
           <li><a href="${v3Href()}">本人と見る</a></li>
         </ul></nav>
         <button class="btn stop-btn" id="stopToggle" aria-expanded="false" aria-controls="stopPanel">中止・見送り</button>
+        <a class="btn dash-link" href="${PQ}/overview">ダッシュボードで確認</a>
       </div>
       <section class="stop-panel" id="stopPanel" hidden aria-labelledby="stopH">
         <h2 id="stopH">中止・見送りを残す</h2>
@@ -231,7 +234,7 @@
     const evs = T.events();
     const last = evs.filter((e) => !q || !e.q || e.q === q.id).slice(-1)[0];
     const primary = {
-      A: { href: `${PQ}/guide?step=A1`, text: "今回の問いを選ぶ" },
+      A: store.d.lifeNotes.length ? { href: `${PQ}/guide?step=A1`, text: "今回の問いを選ぶ" } : { href: `${PQ}/guide?step=A0`, text: "生活史をたどる" },
       B: { href: `${PQ}/guide?step=${q && !activePlan(q) ? "B1" : "B3"}`, text: "試すことを決める" },
       C: { href: `${PQ}/record`, text: "今日のことを記録する" },
       D: { href: `${PQ}/guide?step=D1`, text: "振り返る" },
@@ -257,6 +260,7 @@
           <p class="now-actions">
             <a class="btn primary big" href="${primary.href}">${primary.text}</a>
             ${stage === "C" && last ? `<a class="btn" href="${PQ}/record?after=${last.id}">${fmtDate(last.date)} の記録に「そのあと」を追記</a>` : ""}
+            ${primary.href.endsWith("A0") ? "" : `<a class="btn" href="${PQ}/guide?step=A0">生活史をたどる</a>`}
           </p>
         </section>
         <details class="card-like more-screens"><summary>ほかの画面を開く</summary>
@@ -265,7 +269,7 @@
             <li><a href="${PQ}/v2">出来事を文章で読む</a></li>
             <li><a href="${PQ}/qgen">問いの生成過程（AI の候補）</a></li>
             <li><a href="${PQ}/meeting">会議の進行</a></li>
-            <li><a href="${PQ}/overview">A4の概要と印刷</a></li>
+            <li><a href="${PQ}/overview">ダッシュボード（全体を確認・A4で印刷）</a></li>
             <li><a href="${T.detailHref("reflection")}">振り返り</a>・<a href="${T.detailHref("awareness")}">気づき・未確認</a>・<a href="${T.detailHref("next")}">次にすること</a></li>
             <li><a href="${T.detailHref("practice", "conditions")}">研究用：評価表・参画と実施条件・事例横断の分析</a></li>
           </ul>
@@ -417,6 +421,52 @@
   // =====================================================================
   // 順番に進める #/p/P001/guide?step=A1
   // =====================================================================
+  // ---------- 生活史をたどる (A0): periods follow the residence strip (S.places) ----------
+  const NOTE_KINDS = ["本人が表したこと", "周りの見方", "まだ分からないこと"];
+  function lifePeriods() {
+    const by = T.birthYear;
+    return T.S.places.map((p, i) => {
+      const sc = T.scenes.filter((x) => x.date >= p.start && x.date < p.end);
+      const ids = new Set(sc.map((x) => x.id));
+      const voices = T.S.units.filter((u) => ids.has(u.sceneId)).flatMap((u) => (u.quotes || []).filter((x) => x.speaker === "本人").map((x) => ({ ...x, sceneId: u.sceneId })));
+      const keyIds = new Set([...p.evidence.filter((id) => ids.has(id)), ...sc.filter((x) => x.personVoice).map((x) => x.id)]);
+      const key = sc.filter((x) => keyIds.has(x.id)).slice(0, 4);
+      const endY = p.end.slice(0, 4) >= "2026" ? null : +p.end.slice(0, 4);
+      return { i, name: p.name, from: +p.start.slice(0, 4), to: endY, ageFrom: +p.start.slice(0, 4) - by, ageTo: (endY || 2026) - by, scenes: sc, voices, key, layers: T.LAYERS.map((l) => [l.name, sc.filter((x) => x.layers.includes(l.id)).length]) };
+    });
+  }
+  const periodLabel = (p) => `${p.name}（${p.from}年〜${p.to ? p.to + "年" : "現在"}、${p.ageFrom}〜${p.ageTo}歳）`;
+  const noteLine = (n) => `<span class="badge ${n.kind === "本人が表したこと" ? "ok" : "cand"}">${esc(n.kind)}</span> ${esc(n.text)}${n.who ? `（${esc(n.who)}の見方）` : ""}${n.src ? ` <a href="${PQ}/v2?focus=${encodeURIComponent(n.src)}">もとの記録（${esc(n.src)}）</a>` : ""}`;
+  function lifeHistoryHtml() {
+    const ps = lifePeriods();
+    return `<section class="lh-over" aria-labelledby="lhOverH"><h3 id="lhOverH">全体の流れ</h3>
+        <p class="note">横は年です。出来事を「病気・生活・社会制度」の3つの帯に置いています。図を選ぶと全体図が開きます。</p>
+        <div class="viz mini-viz" id="lhViz"></div>
+        <p class="row-btns"><a class="btn" href="${PQ}/v1">全体図で詳しく見る</a><a class="btn" href="${PQ}/v2">出来事を文章で読む</a></p></section>
+      <ol class="lh-periods" aria-label="住まいの時期">${ps.map((p) => {
+        const notes = store.d.lifeNotes.filter((n) => +n.period === p.i);
+        return `<li class="lh-period" id="lh-${p.i}"><h3>${esc(periodLabel(p))}</h3>
+          <p class="note">記録 ${p.scenes.length}件（${p.layers.map(([n, c]) => `${n} ${c}`).join("・")}）・自動で分けた候補です</p>
+          <div class="lh-cols">
+            <section aria-labelledby="lhv-${p.i}"><h4 id="lhv-${p.i}">本人の表現 <span class="badge cand">候補・要確認</span></h4>
+              ${p.voices.length ? `<ul>${p.voices.slice(0, 3).map((x) => `<li>「${esc(x.text)}」 <a href="${PQ}/v2?focus=${x.sceneId}">もとの記録（${x.sceneId}）</a></li>`).join("")}</ul>${p.voices.length > 3 ? `<p class="note">ほか ${p.voices.length - 3}件</p>` : ""}` : '<p class="empty">記録の中に見つかっていません（未確認）。</p>'}</section>
+            <section aria-labelledby="lhk-${p.i}"><h4 id="lhk-${p.i}">節目の出来事</h4>
+              <ul>${p.key.map((x) => `<li><a href="${PQ}/v2?focus=${x.id}">${fmtDate(x.date)} ${esc(clip(x.text, 34))}<span class="note">（${x.id}）</span></a></li>`).join("")}</ul></section>
+          </div>
+          ${notes.length ? `<p class="k">残した気づき</p><ul class="lh-notes">${notes.map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : ""}
+          <p><a href="${PQ}/v2?unit=place&focus=${p.scenes[0]?.id || ""}">この時期の出来事をすべて読む（${p.scenes.length}件）<span class="sr-only">：${esc(p.name)}</span></a></p></li>`;
+      }).join("")}</ol>
+      ${researchStopped() ? blocked() : `<form id="stepForm" class="evt" data-draft="guide:A0">
+        <fieldset><legend>たどって気づいたことを残す（任意）</legend>
+          <label>時期<select name="period">${ps.map((p) => `<option value="${p.i}">${esc(periodLabel(p))}</option>`).join("")}</select></label>
+          <label>気づいたこと<textarea name="text" rows="2" aria-describedby="h-lhtext"></textarea></label>
+          <p class="note" id="h-lhtext">例の形：「〜の場面で、〜していた」。推測には、だれの見方かを添えます。</p>
+          <fieldset><legend>種類</legend>${NOTE_KINDS.map((k) => `<label class="radio"><input type="radio" name="kind" value="${k}"> ${k}</label>`).join("")}</fieldset>
+          <div class="row3"><label>だれの見方か（周りの見方のとき）<input name="who" autocomplete="off"></label><label>もとの記録ID（任意）<input name="src" placeholder="例: C0402" autocomplete="off"></label></div>
+          <p class="note">「次へ」で残します。種類を選ばなければ「まだ分からないこと」として残します。</p>
+        </fieldset></form>`}`;
+  }
+
   const CONSENT_SETS = {
     参加: ["参加したいと表した", "参加しないと表した", "いまは決めない", "回答を見送った"],
     記録: ["記録してよいと表した", "記録を希望しない", "いまは決めない", "回答を見送った"],
@@ -444,6 +494,7 @@
     return `<div class="clues">
       <section aria-labelledby="cl1"><h3 id="cl1">大切にしたいこと</h3>${sp.length ? `<ul>${sp.map((x) => `<li>${esc(clip(x, 60))}</li>`).join("")}</ul>` : '<p class="empty">まだ書かれていません（未確認）。</p>'}</section>
       <section aria-labelledby="cl2"><h3 id="cl2">具体的な場面</h3><p><a href="${PQ}/v2?focus=${focus.id}">${fmtDate(focus.date)} ${esc(T.recordTypeOf(focus))}（${focus.id}）</a></p></section>
+      <section aria-labelledby="cl0"><h3 id="cl0">生活史から</h3>${store.d.lifeNotes.length ? `<ul>${store.d.lifeNotes.slice(-4).map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : '<p class="empty">まだ残していません。</p>'}<p><a href="${PQ}/guide?step=A0">生活史をたどる</a></p></section>
       <section aria-labelledby="cl3"><h3 id="cl3">本人の表現 <span class="badge cand">候補・要確認</span></h3><ul>${voices.map((x) => `<li>「${esc(x.text)}」 <a href="${PQ}/v2?focus=${x.sceneId}">もとの記録（${x.sceneId}）</a></li>`).join("")}</ul></section>
     </div>`;
   }
@@ -451,6 +502,7 @@
   function stepBody(step, q) {
     const needQ = `<p class="empty">先に「今回の問いを選ぶ」で問いを選んでください。空欄のまま進んでもかまいません。</p>`;
     switch (step.id) {
+      case "A0": return lifeHistoryHtml();
       case "A1": return `${cluesHtml()}<form id="stepForm" class="evt" data-draft="guide:A1">${candidatesHtml()}</form>`;
       case "A2": {
         if (!q) return needQ;
@@ -518,6 +570,7 @@
     return "";
   }
   const EXAMPLES = {
+    A0: "気づきの例：「家庭の時期の記録では、姉が転がしたボールを目で追い、手で押し返していた」（見たことの記録 C0101）。",
     A1: "問いは「〜すると、何が変わるだろう？」の形にすると、答えを決めつけずに考えられます。",
     A2: "比べる期間の例：問いを選ぶ前の2週間。数を使うときは、数え方と期間も書きます。",
     B1: "確かめ方の例：「はい／いいえ／あとで」のカードを示し、指さしを待った。",
@@ -530,6 +583,13 @@
     if (!f) return "";
     const v = formObj(f);
     const q = curQ();
+    if (step.id === "A0") {
+      if (!v.text || researchStopped()) return "";
+      const n = { id: `N${store.d.lifeNotes.length + 1}`, period: v.period, text: v.text, kind: v.kind || "まだ分からないこと", who: v.who, src: v.src, at: nowIso(), by: T.role() };
+      n.orig = { text: n.text, at: n.at }; n.history = [{ at: n.at, what: "残した", why: "" }];
+      store.d.lifeNotes.push(n);
+      return `${n.kind}として残しました`;
+    }
     if (step.id === "A1") {
       if (!v.pick) return "";
       let target;
@@ -595,6 +655,8 @@
       </div>`;
     const rr = () => renderGuide({ step: step.id });
     bindHead(rr); bindRecord(rr); bindDrafts(T.app());
+    const lv = $("#lhViz");
+    if (lv) { T.renderTimeline(lv, { compact: true, minW: 600 }); lv.onclick = () => (location.hash = `${PQ}/v1`); }
     T.app().querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => {
       const f = $("#stepForm"), nav = b.dataset.nav;
       if (nav === "save") {
@@ -664,6 +726,22 @@
     const it = (T.v3Items?.() || []).find((x) => x.id === id);
     return { text: it ? it.text.replace(/\{([^|}]+)\|[^}]+\}/g, "$1") : "", href: `${PQ}/v2?focus=${id}`, src: `もとの記録（${id}）` };
   }
+  function noteRowHtml(n) {
+    const p = lifePeriods()[+n.period];
+    return `<article class="edit-card" id="n-${n.id}" tabindex="-1" aria-labelledby="nh-${n.id}">
+      <h3 id="nh-${n.id}">${esc(n.id)} <span class="note">${esc(p ? periodLabel(p) : "時期未設定")}</span></h3>
+      <form class="evt n-edit" data-n="${n.id}" data-draft="list:n:${n.id}">
+        <label>気づいたこと（文章を直す）<textarea name="text" rows="2">${esc(n.text)}</textarea></label>
+        <div class="row3"><label>種類<select name="kind">${NOTE_KINDS.map((k) => `<option ${n.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+          <label>だれの見方か<input name="who" value="${esc(n.who || "")}" autocomplete="off"></label>
+          <label>もとの記録ID<input name="src" value="${esc(n.src || "")}" autocomplete="off"></label></div>
+        <div class="row-btns"><button class="btn primary" type="submit">保存する<span class="sr-only">（${esc(n.id)}）</span></button>
+          ${lastUndoable(n) ? `<button class="btn" type="button" data-undo-n="${n.id}">直前の変更を取り消す<span class="sr-only">（${esc(n.id)}）</span></button>` : ""}</div>
+      </form>
+      <details><summary>もとの文・履歴<span class="sr-only">（${esc(n.id)}）</span></summary>
+        <dl class="kv"><dt>もとの文</dt><dd>${esc(n.orig?.text || n.text)}</dd></dl>${historyHtml(n, { text: "気づいたこと" })}</details>
+    </article>`;
+  }
   function flagsHtml() {
     const fl = Object.entries(store.d.reviewFlags || {});
     return `<section id="flags" tabindex="-1" aria-labelledby="flH"><h2 class="sub-h" id="flH">本人が「ちがう」と答えた記述（見直し対象 ${fl.length}件）</h2>
@@ -694,6 +772,8 @@
         <section aria-labelledby="lpH"><h2 class="sub-h" id="lpH">計画（${pls.length}件）</h2>
           ${pls.map(planRowHtml).join("") || '<p class="empty">まだありません。</p>'}
           <p class="note">模擬会議の計画 P1 は <a href="${T.detailHref("practice")}">記録の一覧</a> にあります。担当・確認日を持つ「次にすること」は <a href="${T.detailHref("next")}">次にすること</a> で直せます。</p></section>
+        <section aria-labelledby="lnH"><h2 class="sub-h" id="lnH">生活史で気づいたこと（${store.d.lifeNotes.length}件）</h2>
+          ${store.d.lifeNotes.map(noteRowHtml).join("") || `<p class="empty">まだありません。<a href="${PQ}/guide?step=A0">生活史をたどる</a></p>`}</section>
         ${flagsHtml()}
         <details class="card-like" id="storage"><summary>保存データ</summary>
           <p class="note">このブラウザの中だけに保存しています（キー ${esc(T.KEY)}）。外部には送りません。</p>
@@ -728,6 +808,14 @@
       after(`#pl-${pl.id}`, n ? `計画 ${pl.id} を保存しました` : "変更はありませんでした");
     }));
     T.app().querySelectorAll("[data-undo-pl]").forEach((b) => (b.onclick = () => { const pl = pls.find((x) => x.id === b.dataset.undoPl); undo(pl); pl.change = `${pl.from ?? ""} → ${pl.to ?? ""}`; clearDraft(`list:pl:${pl.id}`); after(`#pl-${pl.id}`, `計画 ${pl.id} の直前の変更を取り消しました`); }));
+    T.app().querySelectorAll(".n-edit").forEach((f) => (f.onsubmit = (e) => {
+      e.preventDefault();
+      const v = formObj(f), n = store.d.lifeNotes.find((x) => x.id === f.dataset.n);
+      const c = applyChanges(n, v, "一覧で直した");
+      clearDraft(f.dataset.draft);
+      after(`#n-${n.id}`, c ? `${n.id} を保存しました` : "変更はありませんでした");
+    }));
+    T.app().querySelectorAll("[data-undo-n]").forEach((b) => (b.onclick = () => { const n = store.d.lifeNotes.find((x) => x.id === b.dataset.undoN); undo(n); clearDraft(`list:n:${n.id}`); after(`#n-${n.id}`, `${n.id} の直前の変更を取り消しました`); }));
     T.app().querySelectorAll(".flag-form").forEach((f) => (f.onsubmit = (e) => {
       e.preventDefault();
       const v = formObj(f), fl = store.d.reviewFlags[f.dataset.flag];
@@ -744,7 +832,7 @@
   T.route(`${PQ}/guide`, "guide", "P001 順番に進める", (p) => renderGuide(p));
   T.route(`${PQ}/list`, "list", "P001 一覧で編集", (p) => renderList(p));
   T.route(`${PQ}/record`, "record", "P001 今日のことを記録する", (p) => renderRecord(p));
-  T.route(`${PQ}/overview`, "dash", "P001 A4の概要", () => { if (!staffOnly()) T.renderDashboard(); });
+  T.route(`${PQ}/overview`, "dash", "P001 ダッシュボード", () => { if (!staffOnly()) T.renderDashboard(); });
   T.curQ = curQ;
   T.researchStopped = researchStopped;
 })();

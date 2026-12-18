@@ -847,8 +847,12 @@
           <p class="case-now"><span class="case-k">現在</span>${esc(PHASE_PLAIN[c.now])}</p>
           <p class="case-next"><span class="case-k">記録</span><a href="#/p/${PID}/record">今日のことを記録する</a></p>
           ${stepperHtml()}
-          <a class="btn primary case-open" href="#/p/${PID}" aria-describedby="caseP001d">P001 を開く</a>
-          <p class="note" id="caseP001d">今の段階、今回の問い、試すことから始められます。</p>
+          <div class="case-btns">
+            <a class="btn primary case-open" href="#/p/${PID}" aria-describedby="caseP001d">カンファレンスをする<span class="sr-only">（P001）</span></a>
+            <a class="btn case-open" href="#/p/${PID}/overview" aria-describedby="caseP001o">全体を確認<span class="sr-only">（P001）</span></a>
+          </div>
+          <p class="note" id="caseP001d">カンファレンスをする：今の段階、今回の問い、試すことから順に進めます。</p>
+          <p class="note" id="caseP001o">全体を確認：ダッシュボードで、生活史、問い、振り返り、記録、気づき、次にすることを1ページで見渡せます（A4で印刷できます）。</p>
           <details class="case-counts"><summary>件数の詳細</summary>
             <dl class="kv">
               <dt>次の会議</dt><dd>未設定 <span class="muted">（目安：前回の会議から2〜4週後）</span></dd>
@@ -1248,7 +1252,7 @@
       <td><span class="badge ${t.status === "済" ? "ok" : ""}">${esc(t.status)}</span></td></tr>`).join("")}</tbody></table>`;
 
   function renderDashboard() {
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › A4の概要`;
+    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ダッシュボード`;
     const info = M.info;
     const c = dashCtx();
     const { evs } = c;
@@ -1261,7 +1265,7 @@
     app.innerHTML = `
       <div class="dash-a4">
       <div class="dash-head compact">
-        <h1>P001 A4の概要（会議資料）</h1>
+        <h1>P001 ダッシュボード（全体を確認・A4で印刷）</h1>
         ${stepperHtml()}
         <span class="note">現在：<b>${esc(PHASE_PLAIN[cycleState().now])}</b></span>
         <span class="badge mock">模擬データを含む</span>
@@ -2135,6 +2139,9 @@
     // the 本人 role only reaches the 本人向け screen (role and display mode are separate)
     if (role() === "本人" && path !== `#/p/${PID}/v3`) { location.replace(`#/p/${PID}/v3`); return; }
     if (!keepDrawer) hideTipNow();
+    // during a conference, every P001 page offers a way back to the case screen (V3 hides the top bar)
+    const back = $("#caseBack");
+    if (back) { back.href = `#/p/${PID}`; back.textContent = `${PID} の最初に戻る`; back.hidden = !path.startsWith(`#/p/${PID}/`); }
     document.body.dataset.view = "";
     const extra = Object.keys(extraRoutes).find((k) => path === k);
     if (extra) {

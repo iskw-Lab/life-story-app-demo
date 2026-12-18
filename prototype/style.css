@@ -838,3 +838,20 @@ label.radio.inline { display: inline-flex; margin-right: 10px; }
 form.evt label.radio { display: flex; gap: 6px; align-items: center; }
 form.evt label.radio.stop-opt, form.evt label.radio.cand-q { align-items: flex-start; }
 form.evt input[type="radio"], form.evt input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 2px; }
+
+/* 生活史をたどる (guide A0) */
+.lh-over { margin-bottom: 12px; }
+.lh-over h3, .lh-period h3 { margin: 0 0 4px; font-size: 15px; }
+.lh-periods { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.lh-period { border: 1px solid var(--grid); border-left: 4px solid var(--axis); border-radius: 8px; padding: 10px 12px; }
+.lh-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.lh-cols h4 { margin: 4px 0; font-size: 13px; color: var(--ink-2); }
+.lh-cols ul, .lh-notes { margin: 0; padding-left: 1.2em; font-size: 13px; }
+.lh-period a { display: inline-block; min-height: 24px; }
+.lh-cols li, .lh-notes li { margin-bottom: 4px; line-height: 1.6; }
+.lh-cols li a, .lh-notes li a { display: inline; }
+.case-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.case-card .case-btns + .note, .case-card .note + .note { margin: 0; }
+.btn.dash-link { min-height: 40px; display: inline-flex; align-items: center; }
+.case-back { min-height: 32px; display: inline-flex; align-items: center; font-weight: 600; }
+.case-back[hidden] { display: none; }
