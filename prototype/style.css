@@ -855,3 +855,20 @@ form.evt input[type="radio"], form.evt input[type="checkbox"] { width: 20px; hei
 .btn.dash-link { min-height: 40px; display: inline-flex; align-items: center; }
 .case-back { min-height: 32px; display: inline-flex; align-items: center; font-weight: 600; }
 .case-back[hidden] { display: none; }
+
+/* ダッシュボード (display only) */
+.dash-view h2 { font-size: 15px; margin: 0 0 6px; }
+.dash-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 20px; margin-top: 8px; }
+.dash-periods { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; font-size: 12px; color: var(--ink-2); }
+.dash-list { margin: 0; padding-left: 1.2em; font-size: 13px; }
+.dash-list li { margin-bottom: 3px; }
+.dash-view .notice { margin: 6px 0; }
+@media print { .dash-view .stages li { padding: 2px 6px; } .dash-now { grid-template-columns: 1fr 1fr; } }
+@media print {
+  .dash-a4.dash-view { zoom: 0.8; }
+  .dash-view .dash-mid { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; align-items: start; }
+  .dash-view .story-strip .viz svg { max-height: 130px; }
+  .dash-view .panel { padding: 6px 10px; }
+  .dash-view .task-table th, .dash-view .task-table td { padding: 2px 6px; }
+}
+.dash-mid { display: grid; gap: 10px; }
