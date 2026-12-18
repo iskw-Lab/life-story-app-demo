@@ -900,7 +900,6 @@
     const vp = S.viewpoints.map((v) => ({ ...v, n: S.evidence.filter((e) => e.viewpoint === v.id && recent.has(e.sceneId)).length }));
     return { sum, qs, qState, hyps, evs, reactions, vp, plans: store.d.plans || [] };
   }
-  const nextDateText = (sum) => (sum["F-nextDate"]["内容"] && sum["F-nextDate"]["内容"] !== "None" ? sum["F-nextDate"]["内容"] : "未設定");
 
   // ----- 今確認すること (concrete tasks behind the awareness counts) -----
   function checkItems(c) {
@@ -1237,93 +1236,6 @@
     const ts = tasks();
     return `<p class="note">することごとに「担当・確認日・状態」を1組で示します。未設定のものは「設定する」で決められます。</p>
       <div class="tasks">${ts.map((t) => taskRowHtml(t, true)).join("")}</div>`;
-  }
-
-  // --- compact tiles (A4 overview) ---
-  const kv = (rows) => `<dl class="tile-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-  const tile = (cls, title, id, body, extra = "", more = "") =>
-    `<section class="panel tile ${cls}" aria-labelledby="t-${id}"><div class="tile-h"><h2 id="t-${id}">${title}</h2>${extra}<a class="more" href="${detailHref(id)}">${more || `${esc(title.replace(/^[②-⑤] /, ""))}を詳しく見る`} →</a></div>${body}</section>`;
-  // compact form of 次にすること for the A4 overview: one row per task, the same four items
-  const taskTable = (ts) => `<table class="plain task-table"><caption class="sr-only">次にすること（上位${ts.length}件）</caption>
-    <thead><tr><th scope="col">すること</th><th scope="col">担当</th><th scope="col">確認日</th><th scope="col">状態</th></tr></thead>
-    <tbody>${ts.map((t) => `<tr><th scope="row">${t.href ? `<a href="${t.href}">${esc(clip(t.text, 40))}</a>` : esc(clip(t.text, 40))}</th>
-      <td>${t.owner ? esc(t.owner) : `<span class="unset">未設定</span> ${taskSetup(t)}`}</td>
-      <td>${t.date ? fmtDate(t.date) : `<span class="unset">未設定</span> ${taskSetup(t)}`}</td>
-      <td><span class="badge ${t.status === "済" ? "ok" : ""}">${esc(t.status)}</span></td></tr>`).join("")}</tbody></table>`;
-
-  function renderDashboard() {
-    crumbs.innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ダッシュボード`;
-    const info = M.info;
-    const c = dashCtx();
-    const { evs } = c;
-    const rCount = c.reactions.reduce((m, r) => ((m[r.value] = (m[r.value] || 0) + 1), m), {});
-    const stopped = evs.filter((e) => e.stopped).length;
-    const open = tasks().filter((t) => t.status !== "済");
-    const checks = checkItems(c);
-    const focus = sceneById[info["場面ID"]];
-
-    app.innerHTML = `
-      <div class="dash-a4">
-      <div class="dash-head compact">
-        <h1>P001 ダッシュボード（全体を確認・A4で印刷）</h1>
-        ${stepperHtml()}
-        <span class="note">現在：<b>${esc(PHASE_PLAIN[cycleState().now])}</b></span>
-        <span class="badge mock">模擬データを含む</span>
-        <span style="flex:1"></span>
-        <a class="btn small no-print" href="#/p/${PID}/v3?from=${encodeURIComponent(`#/p/${PID}/overview`)}">本人と見る</a>
-        <a class="btn small primary no-print" id="startMeeting" href="#/p/${PID}/meeting">会議を始める</a>
-        <button class="btn small no-print" id="printBtn">A4で印刷</button>
-      </div>
-
-      <section class="panel next-strip" aria-labelledby="t-next">
-        <div class="tile-h"><h2 id="t-next">次にすること</h2><span class="note">${open.length}件</span><a class="more" href="${detailHref("next")}">次にすることをすべて見る →</a></div>
-        ${taskTable(open.slice(0, 3))}
-      </section>
-
-      <section class="panel story-strip" aria-labelledby="t-story">
-        <div class="tile-h"><h2 id="t-story">① ライフストーリー</h2>
-          <span class="note">${LAYERS.map((l) => `<span class="layer-dot ld-${l.id}" aria-hidden="true"></span> ${l.name}`).join("　")}　★ 試したこと ${evs.length}件${st.focusQ ? `　問い${QN[st.focusQ]}の根拠を強調中` : ""}</span>
-          <span style="flex:1"></span>
-          <a class="more" href="#/p/${PID}/v1">全体を図で見る →</a>
-          <a class="more" href="#/p/${PID}/v2${st.focusQ ? `?focus=${M.questions[st.focusQ - 1]["参照場面ID"]}` : ""}">出来事を文章で読む →</a></div>
-        <div class="viz mini-viz" id="miniViz"></div>
-      </section>
-
-      <section class="panel q-strip" aria-labelledby="t-questions">
-        <div class="tile-h"><h2 id="t-questions">② 3つの問い</h2><span class="badge mock">模擬</span><a class="more no-print" href="#/p/${PID}/qgen">問い生成の流れ →</a><a class="more no-print" href="${detailHref("start")}">出発点と確かめたいこと →</a><a class="more" href="${detailHref("questions")}">3つの問いを詳しく見る →</a></div>
-        <div class="q-row">
-          ${c.qs.map((q) => {
-            const n = +q["問ID"];
-            return `<article class="qmini ${st.focusQ === n ? "active" : ""}" aria-labelledby="qm${n}">
-              <h3 class="clamp2" id="qm${n}">${esc(q["場面別の問い"])}</h3>
-              <p class="qtype">問い${QN[n]}・${esc(q["種類"].replace("ための問い", "問い"))}・<span class="badge">${esc(c.qState(n).v)}</span></p>
-              <div class="qmini-foot">
-                <button class="btn small" data-qfocus="${n}" aria-pressed="${st.focusQ === n}">問い${QN[n]}を図で強調</button>
-                <a class="btn small" href="${detailHref("questions", "q" + n)}">問い${QN[n]}を開く</a></div>
-            </article>`;
-          }).join("")}
-        </div>
-      </section>
-
-      <div class="tile-row three">
-        ${tile("t-rev", "③ 振り返り", "reflection", `<p class="tile-lead"><a href="#/p/${PID}/v2?focus=${focus.id}">${esc(recordTypeOf(focus).replace(/の支援記録$/, ""))}の記録を開く（${focus.id}）</a></p>` + kv([
-          ["今のところの見方", `${c.hyps.length}つ（すべて保留）`],
-          ["本人の反応", c.reactions.length ? Object.entries(rCount).map(([k, v]) => `${esc(k)} ${v}`).join("・") : '<span class="muted">まだなし</span>'],
-          ["会議の見方", `${M.statements.length}件`],
-        ]))}
-        ${tile("t-prac", "④ 日常で試したことを記録", "practice", kv([
-          ["いまの計画", `<span class="clamp1">${esc(tasks()[0]?.text || "")} ほか</span> <span class="muted">（P1 模擬案${c.plans.length ? `＋${c.plans.length}件` : ""}）</span>`],
-          ["記録", `試した ${evs.length - stopped}件・中止 ${stopped}件${stopped ? ' <span class="badge stop">中止あり</span>' : ""}`],
-        ]) + `<p class="tile-lead"><a class="btn small primary" href="#/p/${PID}/record">今日のことを記録する</a></p>`, "", "これまでの記録を見る")}
-        ${tile("t-aware", "⑤ 気づき・未確認", "awareness", `<p class="tile-sub">今確認すること</p><ul class="check-mini">${checks.slice(0, 2).map((x) => `<li><span class="clamp1">${esc(x.text)}</span> <a href="${x.id === "health" ? detailHref("health") : detailHref("awareness", "list", `list=${x.id}`)}">${x.n}件の一覧<span class="sr-only">（${esc(x.text)}）</span></a></li>`).join("")}</ul>
-          <p class="tile-lead"><a href="${detailHref("health")}">身体と医療の経過を開く</a> <span class="note">（確かめるもの ${healthPending().length}件）</span></p>`)}
-      </div>
-      </div>`;
-
-    renderTimeline($("#miniViz"), { compact: true, minW: 600 });
-    $("#miniViz").onclick = () => (location.hash = `#/p/${PID}/v1`);
-    $("#printBtn").onclick = () => window.print();
-    bindPanelEvents();
   }
 
   function renderDetail(kind, params) {
@@ -2162,7 +2074,6 @@
       if (params.sel && sceneById[params.sel]) st.selected = params.sel;
       renderV1(); currentView = "v1";
     } else if (path.startsWith(`#/p/${PID}/d/`)) { renderDetail(path.split("/").pop(), params); currentView = "detail"; return; }
-    else if (path === `#/p/${PID}`) { renderDashboard(); currentView = "dash"; }
     else { renderHome(); currentView = "home"; }
     document.title = `${TITLES[currentView]} — PHRe-AI（試作）`;
   }
@@ -2190,7 +2101,7 @@
     $, esc, t, fmtDate, yearOf, clip, svg, role, announce, scrollBehavior,
     marksFor, toggleMark, questionRefs, questionScenes, parseRefs, refChip,
     renderTimeline, openScene, closeDrawer, stepperHtml, setRole,
-    events, followupsOf, detailHref, healthPending, expressionWarning, recordTypeOf, renderDashboard, cycleState, PHASES, KEY,
+    events, followupsOf, detailHref, healthPending, expressionWarning, recordTypeOf, cycleState, PHASES, KEY,
     crumbs: () => crumbs, app: () => app,
     route: (path, view, title, fn) => { extraRoutes[path] = { view, title, render: fn }; },
     rerender: (keep) => render(keep),

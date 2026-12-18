@@ -139,6 +139,7 @@
           <li><a href="${v3Href()}">本人と見る</a></li>
         </ul></nav>
         <button class="btn stop-btn" id="stopToggle" aria-expanded="false" aria-controls="stopPanel">中止・見送り</button>
+        <a class="btn dash-link" href="${PQ}/v1">ライフストーリー全体図</a>
         <a class="btn dash-link" href="${PQ}/overview">ダッシュボードで確認</a>
       </div>
       <section class="stop-panel" id="stopPanel" hidden aria-labelledby="stopH">
@@ -677,6 +678,109 @@
   }
 
   // =====================================================================
+  // ダッシュボード #/p/P001/overview — display only: anyone can see where the conference stands.
+  // No forms or editing controls here; changes are made on the case screens.
+  // =====================================================================
+  function nextItems(q, pl) {
+    const out = [];
+    const hp = T.healthPending().length;
+    if (hp) out.push({ text: `身体の変化 ${hp}件の受診・対応を確かめる`, owner: "看護の担当（模擬の割当：高橋）", date: "" });
+    if (pl) out.push({ text: `試すこと（計画 ${pl.id}）を確かめる`, owner: pl.owner, date: pl.nextCheck || pl.afterglowDate || "" });
+    for (const x of qsActive().filter((x) => x.nextCheck || x.owner)) out.push({ text: `問い ${x.id} を確かめる`, owner: x.owner, date: x.nextCheck || "" });
+    if (q && !lastConsent("参加", q)) out.push({ text: "本人の参加の意思を確かめる", owner: "", date: "" });
+    if (q && !lastConsent("記録", q)) out.push({ text: "本人の記録の意思を確かめる", owner: "", date: "" });
+    for (const e of T.events().filter((x) => !x.stopped && !T.followupsOf(x).length).slice(-3)) out.push({ text: `${fmtDate(e.date)} の記録に「そのあと」を追記する`, owner: e.recorder, date: "" });
+    const fl = Object.keys(store.d.reviewFlags || {}).filter((k) => !/本人と確認/.test(store.d.reviewFlags[k].status || ""));
+    if (fl.length) out.push({ text: `本人が「ちがう」とした記述 ${fl.length}件を本人と確かめる`, owner: "", date: "" });
+    return out;
+  }
+  function renderOverview() {
+    T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="${PQ}">P001</a> › ダッシュボード`;
+    const q = curQ(), pl = activePlan(q), stage = stageNow();
+    const evs = T.events(), stops = (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開");
+    const nFollow = evs.reduce((n, e) => n + T.followupsOf(e).length, 0);
+    const stopCount = Object.keys(STOP_INFO).map((k) => [k, stops.filter((x) => x.kind === k).length + evs.filter((e) => e.stopped && e.stopKind === k).length]).filter(([, n]) => n);
+    const sp = q ? (store.d.startPoints || {})[q.id] : null;
+    const revs = (store.d.revisions || []).filter((r) => !q || r.q === q.id);
+    const flags = Object.values(store.d.reviewFlags || {});
+    const checks = store.d.personChecks || [];
+    const rs = store.d.researchStop;
+    const hp = T.healthPending().length;
+    const kv = (rows) => `<dl class="tile-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    const consentText = (kind) => { const c = lastConsent(kind, q); return c ? `${esc(c.result)}<span class="note">（${stamp(c.at).slice(0, 10)}${c.method ? `・${esc(c.method)}` : ""}）</span>` : '<span class="unset">まだ確かめていない</span>'; };
+    const ps = lifePeriods(), notes = store.d.lifeNotes;
+    const nexts = nextItems(q, pl);
+    T.app().innerHTML = `
+      <div class="dash-a4 dash-view">
+        <div class="dash-head compact">
+          <h1>P001 ダッシュボード</h1>
+          <span class="badge mock">架空のデータ</span>
+          <span class="note">表示だけの画面です。内容を直すときは、カンファレンスの画面で行います。</span>
+          <span style="flex:1"></span>
+          <button class="btn small no-print" id="printBtn">A4で印刷</button>
+        </div>
+
+        <section class="panel now-strip" aria-labelledby="d-now">
+          <h2 id="d-now">今の状況</h2>
+          ${stagesHtml(stage)}
+          ${rs ? `<p class="notice stop">研究記録を止めています（${stamp(rs.at)}・${esc(rs.kind)}）。必要な支援は続けています。</p>` : ""}
+          ${hp ? `<p class="notice alert">先に確かめること：身体の変化の記録 ${hp}件の、受診・対応が未確認です。</p>` : ""}
+          <div class="dash-now">
+            ${kv([
+              ["いまの段階", `<b>${esc(stageName(stage))}</b>`],
+              ["今回の問い", q ? `${esc(q.text)}<span class="note">（${esc(q.id)}・${esc(sourceOf(q).label)}・${esc(q.status)}）</span>` : '<span class="unset">まだ選んでいない</span>'],
+              ["試すこと", pl ? `${unset(splitChange(pl).to, "未記入")}${splitChange(pl).from ? `<span class="note">（いま：${esc(splitChange(pl).from)}）</span>` : ""}` : '<span class="unset">まだ決めていない</span>'],
+            ])}
+            ${kv([
+              ["担当・次の確認日", pl ? `${unset(pl.owner, "未設定")}・${pl.nextCheck || pl.afterglowDate ? esc(fmtDate(pl.nextCheck || pl.afterglowDate)) : '<span class="unset">未設定</span>'}` : '<span class="unset">未設定</span>'],
+              ["止める条件", pl ? unset(pl.stop, "未設定") : '<span class="unset">未設定</span>'],
+              ["本人の参加の意思", q ? consentText("参加") : '<span class="unset">まだ確かめていない</span>'],
+              ["本人の記録の意思", q ? consentText("記録") : '<span class="unset">まだ確かめていない</span>'],
+            ])}
+          </div>
+        </section>
+
+        <div class="dash-mid">
+        <section class="panel story-strip" aria-labelledby="d-story">
+          <div class="tile-h"><h2 id="d-story">生活史</h2>
+            <span class="note">${T.LAYERS.map((l) => `<span class="layer-dot ld-${l.id}" aria-hidden="true"></span> ${l.name}`).join("　")}</span></div>
+          <div class="dash-story"><div class="viz mini-viz" id="miniViz"></div><div>
+          <p class="dash-periods">${ps.map((p) => `<span>${esc(periodLabel(p))} 記録 ${p.scenes.length}件</span>`).join("")}</p>
+          <p class="k">生活史で気づいたこと（${notes.length}件）</p>
+          ${notes.length ? `<ul class="lh-notes">${notes.slice(-3).map((n) => `<li>${noteLine(n)}</li>`).join("")}</ul>` : '<p class="empty">まだありません。</p>'}
+          </div></div>
+        </section>
+        <section class="panel next-strip" aria-labelledby="d-next">
+          <div class="tile-h"><h2 id="d-next">次にすること（${nexts.length}件）</h2></div>
+          ${nexts.length ? `<table class="plain task-table"><caption class="sr-only">次にすること</caption>
+            <thead><tr><th scope="col">すること</th><th scope="col">担当</th><th scope="col">確認日</th></tr></thead>
+            <tbody>${nexts.map((t) => `<tr><th scope="row">${esc(t.text)}</th><td>${unset(t.owner, "未設定")}</td><td>${t.date ? esc(fmtDate(t.date)) : '<span class="unset">未設定</span>'}</td></tr>`).join("")}</tbody></table>` : '<p class="empty">いまはありません。</p>'}
+        </section>
+        </div>
+
+        <div class="tile-row three">
+          <section class="panel tile" aria-labelledby="d-q"><div class="tile-h"><h2 id="d-q">問い（${store.d.personQs.length}件）</h2></div>
+            ${store.d.personQs.length ? `<ul class="dash-list">${store.d.personQs.map((x) => `<li>${x.id === q?.id ? '<span class="badge ok">今回</span> ' : ""}${esc(clip(x.text, 48))}<span class="note">（${esc(x.id)}・${esc(x.status)}${x.decision ? `・${esc(x.decision)}` : ""}${x.owner ? `・担当 ${esc(x.owner)}` : ""}）</span></li>`).join("")}</ul>` : '<p class="empty">まだ選んでいません。</p>'}
+            <p class="note">候補：会議の問い（模擬）${M.questions.length}件・AI の問い（採用済み）${(QG?.questions || []).filter((g) => store.d.qgenQ?.[g.id]?.v === "採用").length}件</p></section>
+          <section class="panel tile" aria-labelledby="d-rec"><div class="tile-h"><h2 id="d-rec">日常の記録</h2></div>
+            ${kv([["記録", `${evs.length}件`], ["そのあと", `${nFollow}件`], ["中止・見送り", stopCount.length ? stopCount.map(([k, n]) => `${esc(k)} ${n}`).join("・") : "なし"]])}
+            ${evs.length ? `<p class="k">最近の記録</p><ul class="dash-list">${evs.slice(-3).reverse().map((e) => `<li><b>${fmtDate(e.date)}</b> ${unset(clip(e.change || "", 30), "未記入")} → 本人：${unset(clip(e.expression || "", 30), "未記入")}<span class="note">（そのあと ${T.followupsOf(e).length}件）</span></li>`).join("")}</ul>` : '<p class="empty">まだありません。</p>'}</section>
+          <section class="panel tile" aria-labelledby="d-rev"><div class="tile-h"><h2 id="d-rev">振り返りと本人の確認</h2></div>
+            ${kv([
+              ["出発点", sp && (sp.now || sp.scene) ? esc(clip(sp.now || sp.scene, 40)) : '<span class="unset">未確認</span>'],
+              ["今のところの見方", revs.length ? `${esc(clip(revs.slice(-1)[0].view || "", 40)) || '<span class="unset">未記入</span>'}<span class="note">（見直し ${revs.length}回）</span>` : '<span class="unset">まだ見直していない</span>'],
+              ["本人と見た回答", `${checks.filter((c) => c.value).length}件`],
+              ["本人の「ちがう」", flags.length ? `${flags.length}件（${[...new Set(flags.map((f) => f.status))].map(esc).join("・")}）` : "なし"],
+            ])}</section>
+        </div>
+
+
+      </div>`;
+    T.renderTimeline($("#miniViz"), { compact: true, minW: 600 });
+    $("#printBtn").onclick = () => window.print();
+  }
+
+  // =====================================================================
   // 一覧で編集 #/p/P001/list
   // =====================================================================
   function qRowHtml(q) {
@@ -832,7 +936,7 @@
   T.route(`${PQ}/guide`, "guide", "P001 順番に進める", (p) => renderGuide(p));
   T.route(`${PQ}/list`, "list", "P001 一覧で編集", (p) => renderList(p));
   T.route(`${PQ}/record`, "record", "P001 今日のことを記録する", (p) => renderRecord(p));
-  T.route(`${PQ}/overview`, "dash", "P001 ダッシュボード", () => { if (!staffOnly()) T.renderDashboard(); });
+  T.route(`${PQ}/overview`, "dash", "P001 ダッシュボード", () => { if (!staffOnly()) renderOverview(); });
   T.curQ = curQ;
   T.researchStopped = researchStopped;
 })();
