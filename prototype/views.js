@@ -391,7 +391,6 @@
   // 会議画面 (F-7)
   // =====================================================================
   const STEPS = [
-    { id: "consent", name: "はじめに：参加と記録の意思確認" },
     { id: "taste", name: "① 一緒に味わう" },
     { id: "questions", name: "② 3つの問い" },
     { id: "compare", name: "③ 見方の比較" },
@@ -400,7 +399,7 @@
     { id: "close", name: "⑥ おわりに" },
   ];
   const KINDS = ["本人の表現", "観察事実", "解釈", "本人の意思についての推測", "提案", "質問"];
-  const mt = { step: "consent", q: 1 };
+  const mt = { step: "taste", q: 1 };
   const info = M.info;
   const participants = () => M.participants.map((p, i) => ({ id: p["参加者ID"], name: p["氏名"], role: p["役割・関係"], view: p["議論上の視点"], color: T.PART_COLORS[i] }));
   const qLabel = (n) => ["", "①", "②", "③"][n];
@@ -411,37 +410,26 @@
       ${esc(s["発言内容"])}
       <div class="refs">${T.parseRefs(s["根拠・未確認事項"]).map((r) => T.refChip(r)).join(" ")} <span class="note">${esc(s["根拠・未確認事項"])}</span></div></div></li>`;
   };
+  const lastConsentOf = (k) => { const q = T.curQ?.(); return store.d.consents.filter((c) => c.kind === k && (!q || c.q === q.id)).slice(-1)[0]; };
   function logEvent(kind, note) { MT.log.push({ kind, note, at: new Date().toISOString() }); store.save(); }
 
   function renderMeeting(params = {}, _keep, focusSel) {
     const app = T.app();
     T.crumbs().innerHTML = `<a href="#/">ホーム</a> › <a href="#/p/${PID}">P001</a> › ケース会議`;
     if (params.step === "whatif") params.step = "plan"; // merged into 支援を変えた場合を考える
+    if (params.step === "consent") params.step = "taste"; // consent is confirmed at the end of A これまでを知る (guide A3)
     if (params.step && STEPS.some((x) => x.id === params.step)) mt.step = params.step;
     const ps = participants();
     const presenting = document.body.classList.contains("presenting");
     const sum = Object.fromEntries(M.summary.map((x) => [x["項目ID"], x]));
     let panel = "";
 
-    if (mt.step === "consent") {
-      const lastOf = (k) => store.d.consents.filter((c) => c.kind === k).slice(-1)[0];
-      const group = (k, opts) => `<fieldset><legend>${k}の意思</legend>
-            ${opts.map((c) => `<label class="radio"><input type="radio" name="${k}" value="${c}"> ${c}</label>`).join("")}
-            <p class="note">いま：${esc(lastOf(k)?.result || "まだ確かめていない")}</p></fieldset>`;
-      panel = `
-        <h2>はじめに：参加と記録の意思確認</h2>
-        <p>会議の冒頭で、参加するかと、記録してよいかを、別々に確かめます。説明・確認は、日常ケアを直接担当しない研究員が担います。沈黙や無反応を同意・拒否として扱いません。選ばなければ「まだ確かめていない」のままです。</p>
-        <form id="consentForm" class="evt">
-          <div class="two-col">${group("参加", ["参加したいと表した", "参加しないと表した", "いまは決めない", "回答を見送った"])}${group("記録", ["記録してよいと表した", "記録を希望しない", "いまは決めない", "回答を見送った"])}</div>
-          <label>確認の方法（本人に合う伝え方）<input name="method" placeholder="例: 写真カードで「はなす／きく／やすむ」を示した"></label>
-          <label>確認した人<input name="by" placeholder="例: 研究員A"></label>
-          <button class="btn primary" type="submit">記録する</button>
-        </form>`;
-    } else if (mt.step === "taste") {
+    if (mt.step === "taste") {
       const sc = T.sceneById[info["場面ID"]];
       const voices = (T.unitsByScene[sc.id] || []).flatMap((u) => (u.quotes || []).filter((q) => q.speaker === "本人"));
       panel = `
         <h2>① 一緒に味わう：${esc(info["場面ID"])}「${esc(info["主題"])}」</h2>
+        <p class="note">参加と記録の意思（A これまでを知る で確認）：参加 ${esc(lastConsentOf("参加")?.result || "まだ確かめていない")}・記録 ${esc(lastConsentOf("記録")?.result || "まだ確かめていない")}。<a href="#/p/${PID}/guide?step=A3">参加と記録の意思を確かめる</a></p>
         <p class="note">結論を急がず、困った場面・安心した場面・楽しみの場面を、本人の表現に立ち戻りながら一緒に眺めます。</p>
         <div class="box"><h3 class="box-h">原記録 ${esc(sc.rawId)}（${fmtDate(sc.date)}）</h3><p class="meeting-text">${esc(sc.text)}</p>
           <div class="note">${esc(sc.recorder)}</div>
@@ -541,7 +529,7 @@
         <h2>⑥ おわりに</h2>
         <p>この会議で残した内容は、次の場所で見られます。</p>
         <ul>
-          <li>試行計画 ${store.d.plans.length}件、参加と記録の意思：「P001 の今」とダッシュボード</li>
+          <li>試行計画 ${store.d.plans.length}件：「P001 の今」とダッシュボード</li>
           <li>加えた見方 ${MT.statements.length}件、整理・支援を変えた場合の編集 ${Object.keys(MT.summary).length + Object.keys(MT.whatif).length}項目、休憩・中断の記録 ${MT.log.length}件：この会議の画面</li>
         </ul>
         <p class="note">本人にわかる形でのまとめの共有（本人と見る・様式E）と、次回の確認日の設定を忘れずに。</p>
@@ -588,12 +576,6 @@
     app.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { mt.q = +b.dataset.q; renderMeeting({}, false, `[data-q="${mt.q}"]`); }));
 
     const form = (id, fn) => { const f = $(id); if (f) f.onsubmit = (e) => { e.preventDefault(); fn(new FormData(f), f); }; };
-    form("#consentForm", (fd) => {
-      const got = ["参加", "記録"].filter((k) => fd.get(k));
-      for (const k of got) store.d.consents.push({ kind: k, result: fd.get(k), method: fd.get("method"), by: fd.get("by"), at: new Date().toISOString(), meeting: info["会議ID"], q: T.curQ?.()?.id || "" });
-      if (fd.get("記録") === "記録を希望しない") { (store.d.stops ||= []).push({ kind: "研究記録の停止希望", who: fd.get("by"), at: new Date().toISOString() }); store.d.researchStop = { kind: "研究記録の停止希望", at: new Date().toISOString(), who: fd.get("by") }; store.d.drafts = {}; }
-      save(got.length ? "意思確認を記録しました" : "選ばれていないため、まだ確かめていないままです", "#consentForm button");
-    });
     form("#stmtForm", (fd) => {
       const err = $("#stmtErr");
       if (!fd.get("pid") || !fd.get("kind") || !fd.get("text").trim()) { err.hidden = false; err.textContent = "「だれの見方か」「種類」「内容」を入力してください。"; return; }

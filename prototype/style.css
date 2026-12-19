@@ -795,7 +795,7 @@ form.evt fieldset label:not(.radio) { margin-top: 6px; }
 fieldset.row3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 fieldset.row3 legend { grid-column: 1 / -1; }
 @media (max-width: 640px) { .row3, fieldset.row3 { grid-template-columns: 1fr; } }
-.three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 @media (max-width: 760px) { .three-col { grid-template-columns: 1fr; } }
 .rec-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 @media (max-width: 900px) { .rec-grid { grid-template-columns: 1fr; } }
