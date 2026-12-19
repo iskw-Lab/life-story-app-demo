@@ -840,7 +840,7 @@
   // 事例をまたいで方法を見直す #/review (様式F: quarterly / year-end, across cases; no ranking of people)
   // =====================================================================
   const F_FIELDS = [
-    ["period", "対象期間", "input", ""], ["members", "参加した人と立場", "input", ""], ["cases", "対象事例数", "input", ""],
+    ["period", "対象期間", "input", ""], ["members", "参加した人と立場", "input", ""],
     ["common", "共通していたことと異なっていたこと", "area", "どの条件のときに、何が起きたか。変化がない事例・予想と逆の事例・中止事例も含めます。"],
     ["returnTo", "本人への返し方と確認状況", "area", "本人やピアから追加・訂正された見方を、本人にどう返し、どう確かめたか。"],
     ["diff", "見解の相違", "area", ""], ["lack", "資料の不足", "area", ""], ["newView", "新しく生まれた観点", "area", ""],
@@ -848,26 +848,46 @@
     ["imp_fix", "改善：本人による訂正", "area", ""], ["imp_src", "改善：出典の追跡", "area", ""],
     ["owner", "改善担当", "input", ""], ["due", "期限", "date", ""], ["nextCheck", "次回確認", "date", ""], ["shareWith", "共有先と範囲", "input", "評議会等には、必要な範囲の仮名化・集約した資料だけを共有します。"],
   ];
-  const F_GROUPS = [["基本", ["period", "members", "cases"]], ["共通していたことと異なっていたこと", ["common"]], ["本人やピアから追加・訂正された見方", ["returnTo", "diff", "lack", "newView"]],
+  const F_GROUPS = [["基本", ["period", "members"]], ["共通していたことと異なっていたこと", ["common"]], ["本人やピアから追加・訂正された見方", ["returnTo", "diff", "lack", "newView"]],
     ["カンファレンスと情報基盤をどう改善するか", ["imp_join", "imp_share", "imp_burden", "imp_fix", "imp_src"]], ["次の対応と共有の範囲", ["owner", "due", "nextCheck", "shareWith"]]];
+  // the cases come from the persons in the data; a review covers the cases ticked in 基本
+  const caseIdsOf = (r) => String(r.caseIds || "").split(",").filter(Boolean);
   function fFieldsHtml(r, key) {
-    const one = ([k, l, t, h]) => { const id = `${key}-${k}`, v = esc(r[k] || r.caseNotes?.[k] || "");
-      return `<label for="${id}">${l}</label>${t === "area" ? `<textarea id="${id}" name="${k}" rows="2" ${h ? `aria-describedby="${id}-h"` : ""}>${v}</textarea>` : `<input id="${id}" name="${k}" type="${t === "date" ? "date" : "text"}" value="${v}" autocomplete="off" ${h ? `aria-describedby="${id}-h"` : ""}>`}${h ? `<p class="note" id="${id}-h">${esc(h)}</p>` : ""}`; };
-    return F_GROUPS.map(([g, ks]) => `<fieldset><legend>${esc(g)}</legend>${ks.map((k) => one(F_FIELDS.find((f) => f[0] === k))).join("")}</fieldset>`).join("")
-      + `<fieldset><legend>事例ごとのメモ</legend><label for="${key}-case_P001">P001：本人ごとの問いと条件、試行と支援の変更、暮らしの変化と根拠、負担・不明点・別の説明</label><textarea id="${key}-case_P001" name="case_P001" rows="3">${esc(r.case_P001 || "")}</textarea></fieldset>`;
+    const one = ([k, l, t, h]) => `<label>${l}${t === "area" ? `<textarea name="${k}" rows="3" ${h ? `aria-describedby="${key}-${k}-h"` : ""}>${esc(r[k] || "")}</textarea>` : `<input name="${k}" type="${t === "date" ? "date" : "text"}" value="${esc(r[k] || "")}" autocomplete="off" ${h ? `aria-describedby="${key}-${k}-h"` : ""}>`}</label>${h ? `<p class="note" id="${key}-${k}-h">${esc(h)}</p>` : ""}`;
+    const picked = caseIdsOf(r);
+    const cases = `<fieldset class="f-cases"><legend>対象とする事例</legend>
+        ${T.S.persons.map((p) => `<label class="radio"><input type="checkbox" name="caseIds" value="${esc(p.id)}" ${picked.includes(p.id) ? "checked" : ""}> ${esc(p.id)} <span class="note">${esc(p.note || "")}</span></label>`).join("")}
+        <p class="note" role="status" data-count>対象事例数：${picked.length}件${!picked.length && r.cases ? `（以前の記録：${esc(r.cases)}件）` : ""}</p></fieldset>`;
+    const memos = T.S.persons.map((p) => `<label data-memo="${esc(p.id)}" ${picked.includes(p.id) ? "" : "hidden"}>${esc(p.id)}：本人ごとの問いと条件、試行と支援の変更、暮らしの変化と根拠、負担・不明点・別の説明<textarea name="case_${esc(p.id)}" rows="3">${esc(r[`case_${p.id}`] || "")}</textarea></label>`).join("");
+    return F_GROUPS.map(([g, ks], gi) => `<fieldset><legend>${esc(g)}</legend>${gi === 0 ? cases : ""}${ks.map((k) => one(F_FIELDS.find((f) => f[0] === k))).join("")}</fieldset>`).join("")
+      + `<fieldset><legend>事例ごとの材料とメモ</legend><div data-material>${caseMaterial(picked)}</div>${memos}</fieldset>`;
   }
-  function caseMaterial() {
-    if (researchStopped()) return '<p class="notice stop">P001 は研究記録を止めているため、材料に含めません。</p>';
-    const qs = qsChosen(), dr = curQ() ? dView(curQ()) : {}, pls = store.d.plans.filter((p) => !p.stopped);
-    const stops = (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開");
-    const aspects = ASPECTS.filter(([a]) => dr[`${a}_from`] || dr[`${a}_now`]);
-    return `<div class="table-wrap"><table class="plain"><caption>事例ごとの材料（記録から自動で集めた参考。評価や順位ではありません）</caption>
-      <thead><tr><th scope="col">事例ID</th><th scope="col">本人ごとの問いと条件</th><th scope="col">試行と支援の変更</th><th scope="col">暮らしの変化と根拠</th><th scope="col">負担・不明点・別の説明</th></tr></thead>
-      <tbody><tr><th scope="row">P001 <span class="badge mock">架空</span></th>
+  // keep the count, the material table and the per-case memos in step with the ticked cases
+  function bindCasePick(f) {
+    f.querySelectorAll('[name="caseIds"]').forEach((c) => c.addEventListener("change", () => {
+      const ids = [...f.querySelectorAll('[name="caseIds"]:checked')].map((x) => x.value);
+      f.querySelector("[data-count]").textContent = `対象事例数：${ids.length}件`;
+      f.querySelector("[data-material]").innerHTML = caseMaterial(ids);
+      f.querySelectorAll("[data-memo]").forEach((m) => (m.hidden = !ids.includes(m.dataset.memo)));
+    }));
+  }
+  function caseMaterial(ids) {
+    if (!ids.length) return '<p class="empty">対象の事例を選ぶと、記録から集めた材料がここに出ます。</p>';
+    const rows = ids.map((id) => {
+      if (id !== PID) return `<tr><th scope="row">${esc(id)}</th><td colspan="4"><span class="unset">記録がありません</span></td></tr>`;
+      if (researchStopped()) return `<tr><th scope="row">${esc(id)}</th><td colspan="4">研究記録を止めているため、材料に含めません。</td></tr>`;
+      const qs = qsChosen(), dr = curQ() ? dView(curQ()) : {}, pls = store.d.plans.filter((p) => !p.stopped);
+      const stops = (store.d.stops || []).filter((x) => x.kind !== "研究記録の再開");
+      const aspects = ASPECTS.filter(([a]) => dr[`${a}_from`] || dr[`${a}_now`]);
+      return `<tr><th scope="row">${esc(id)} <span class="badge mock">架空</span></th>
         <td>${qs.length ? qs.map((q) => esc(clip(q.text, 30))).join("<br>") : '<span class="unset">未選択</span>'}<br><span class="note">参加の意思：${esc(lastConsent("参加", curQ())?.result || "まだ確かめていない")}</span></td>
         <td>${pls.length ? pls.map((p) => esc(clip(splitChange(p).to || "", 30))).join("<br>") : '<span class="unset">なし</span>'}<br><span class="note">見直し ${(store.d.revisions || []).length}回</span></td>
         <td>${aspects.length ? aspects.map(([a]) => `${esc(a.replace("とその他の大切な変化", ""))}：${esc(clip(dr[`${a}_now`] || "", 24))}${dr[`${a}_ev`] ? `（${esc(dr[`${a}_ev`])}）` : ""}`).join("<br>") : '<span class="unset">未記入</span>'}</td>
-        <td>${dr.burden_person || dr.burden_staff || dr.concurrent ? esc(clip([dr.burden_person, dr.burden_staff, dr.concurrent].filter(Boolean).join("／"), 40)) : '<span class="unset">未記入</span>'}<br><span class="note">中止・見送り ${stops.length}件</span></td></tr></tbody></table></div>`;
+        <td>${dr.burden_person || dr.burden_staff || dr.concurrent ? esc(clip([dr.burden_person, dr.burden_staff, dr.concurrent].filter(Boolean).join("／"), 40)) : '<span class="unset">未記入</span>'}<br><span class="note">中止・見送り ${stops.length}件</span></td></tr>`;
+    }).join("");
+    return `<div class="table-wrap"><table class="plain"><caption>事例ごとの材料（記録から自動で集めた参考。評価や順位ではありません）</caption>
+      <thead><tr><th scope="col">事例ID</th><th scope="col">本人ごとの問いと条件</th><th scope="col">試行と支援の変更</th><th scope="col">暮らしの変化と根拠</th><th scope="col">負担・不明点・別の説明</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
   }
   function renderCrossReview() {
     if (staffOnly()) return;
@@ -877,30 +897,32 @@
       <div class="case">
         <div class="case-head"><div class="case-title"><h1 id="caseH" tabindex="-1">事例をまたいで方法を見直す</h1><span class="note">様式F・四半期と年度末・<span class="badge mock">架空のデータ</span></span></div></div>
         <section class="panel" aria-labelledby="fLead"><h2 id="fLead" class="sr-only">この画面について</h2>
-          <p>個人の順位をつけず、参加と変化を支えた条件を検討します。本人と共有する資料は分かりやすい形で作ります。研究データと職員の省察を人事評価へ流用しません。</p>
-          ${caseMaterial()}</section>
-        ${rs.length ? `<section aria-labelledby="fPast"><h2 class="sub-h" id="fPast">これまでの見直し（${rs.length}件）</h2>${rs.slice().reverse().map((r) => `<details class="card-like" id="fr-${r.id}"><summary>${esc(r.id)}・${esc(r.period || "対象期間 未記入")}・${stamp(r.at)}</summary>
-            <form class="evt f-edit" data-f="${r.id}" data-draft="cross:${r.id}">${fFieldsHtml(r, r.id)}
+          <p>個人の順位をつけず、参加と変化を支えた条件を検討します。本人と共有する資料は分かりやすい形で作ります。研究データと職員の省察を人事評価へ流用しません。</p></section>
+        ${rs.length ? `<section aria-labelledby="fPast"><h2 class="sub-h" id="fPast">これまでの見直し（${rs.length}件）</h2>${rs.slice().reverse().map((r) => `<details class="card-like" id="fr-${r.id}"><summary>${esc(r.id)}・${esc(r.period || "対象期間 未記入")}・対象 ${esc(caseIdsOf(r).join("、") || "未選択")}・${stamp(r.at)}</summary>
+            <form class="evt f-edit f-form" data-f="${r.id}" data-draft="cross:${r.id}">${fFieldsHtml(r, r.id)}
               <div class="row-btns"><button class="btn primary" type="submit">保存する<span class="sr-only">（${esc(r.id)}）</span></button>${lastUndoable(r) ? `<button class="btn" type="button" data-undo-f="${r.id}">直前の変更を取り消す<span class="sr-only">（${esc(r.id)}）</span></button>` : ""}</div></form>
-            <details><summary>履歴<span class="sr-only">（${esc(r.id)}）</span></summary>${historyHtml(r, { ...Object.fromEntries(F_FIELDS.map(([k, l]) => [k, l])), case_P001: "P001 のメモ" })}</details></details>`).join("")}</section>` : ""}
+            <details><summary>履歴<span class="sr-only">（${esc(r.id)}）</span></summary>${historyHtml(r, { ...Object.fromEntries(F_FIELDS.map(([k, l]) => [k, l])), caseIds: "対象とする事例", cases: "対象事例数", ...Object.fromEntries(T.S.persons.map((p) => [`case_${p.id}`, `${p.id} のメモ`])) })}</details></details>`).join("")}</section>` : ""}
         <section class="panel" aria-labelledby="fNew"><h2 id="fNew">新しく見直す</h2>
-          <form id="fNewForm" class="evt" data-draft="cross:new">${fFieldsHtml({ cases: "1" }, "new")}
+          <form id="fNewForm" class="evt f-form" data-draft="cross:new">${fFieldsHtml({}, "new")}
             <p class="note">書いた欄だけ残します。空欄は「未記入」のままです。</p>
             <div class="row-btns"><button class="btn primary" type="submit">見直しを残す</button></div></form></section>
       </div>`;
     bindDrafts(T.app());
+    T.app().querySelectorAll(".f-form").forEach(bindCasePick);
+    // checkbox groups come back as a string or an array; store the ticked case IDs as "P001,P002"
+    const fVals = (f) => { const v = formObj(f); v.caseIds = [].concat(v.caseIds || []).join(","); v.cases = String(caseIdsOf(v).length); return v; };
     const after = (sel, msg) => { store.save(); renderCrossReview(); const el = $(sel); if (el) { if (el.tagName === "DETAILS") el.open = true; el.focus(); } T.announce(msg); };
     $("#fNewForm").onsubmit = (e) => {
       e.preventDefault();
-      const v = formObj(e.target);
-      if (!Object.entries(v).some(([k, x]) => x && !(k === "cases" && x === "1"))) { T.announce("書いた欄がないため、残しませんでした"); return; }
+      const v = fVals(e.target);
+      if (!Object.entries(v).some(([k, x]) => x && k !== "cases")) { T.announce("書いた欄と選んだ事例がないため、残しませんでした"); return; }
       const r = { id: `F${rs.length + 1}`, ...v, at: nowIso(), by: T.role(), history: [{ at: nowIso(), what: "残した", why: "" }] };
       rs.push(r); clearDraft("cross:new");
       after(`#fr-${r.id} summary`, `見直し ${r.id} を残しました`);
     };
     T.app().querySelectorAll(".f-edit").forEach((f) => (f.onsubmit = (e) => {
       e.preventDefault();
-      const r = rs.find((x) => x.id === f.dataset.f), n = applyChanges(r, formObj(f), "直した");
+      const r = rs.find((x) => x.id === f.dataset.f), n = applyChanges(r, fVals(f), "直した");
       clearDraft(f.dataset.draft);
       after(`#fr-${r.id} summary`, n ? `${r.id} を保存しました` : "変更はありませんでした");
     }));

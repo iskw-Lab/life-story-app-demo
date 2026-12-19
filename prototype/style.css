@@ -870,3 +870,12 @@ form.evt input[type="radio"], form.evt input[type="checkbox"] { width: 20px; hei
   .dash-view .task-table td .note { display: none; }
   .dash-view .task-table td, .dash-view .task-table thead th { white-space: nowrap; }
 }
+
+/* 事例をまたいで方法を見直す: fields span the full width */
+form.f-form fieldset { display: grid; gap: 4px; }
+form.f-form label:not(.radio) { width: 100%; }
+form.f-form textarea, form.f-form input[type="text"] { width: 100%; box-sizing: border-box; }
+form.f-form input[type="date"] { justify-self: start; }
+form.f-form .f-cases { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+form.f-form .f-cases legend { width: 100%; }
+form.f-form .f-cases [data-count] { flex-basis: 100%; margin: 0; }
